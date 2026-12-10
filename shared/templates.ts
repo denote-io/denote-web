@@ -7,11 +7,13 @@ export interface SummaryTemplate {
 export interface TemplateSettings {
   templates: SummaryTemplate[];
   globalTemplateId: string;
-  /** Channel URL (as shown by YouTube) to template id. */
+  /** Channel URL (as shown by YouTube) or site URL (origin) to template id. */
   channelTemplates: Record<string, string>;
 }
 
 export interface TemplateVariables {
+  /** "YouTube video", "web page" or "PDF". */
+  source: string;
   title: string;
   channel: string;
   url: string;
@@ -26,15 +28,15 @@ export const DEFAULT_TEMPLATES: SummaryTemplate[] = [
     id: "key-points",
     name: "Key points",
     prompt: [
-      'Summarize the YouTube video "{{title}}" by {{channel}} from its transcript.',
+      'Summarize the {{source}} "{{title}}" by {{channel}}.',
       "Write Markdown in {{language}} with exactly these sections:",
       "## TL;DR (2 sentences)",
       "## Key points (5 to 8 bullets, most important first)",
       "## Insights (non-obvious ideas, claims worth checking)",
       "## Takeaways (what to do or remember)",
-      "Use only what the transcript says. Do not invent facts.",
+      "Use only what the content says. Do not invent facts.",
       "",
-      "Transcript:",
+      "Content:",
       "{{transcript}}",
     ].join("\n"),
   },
@@ -42,11 +44,11 @@ export const DEFAULT_TEMPLATES: SummaryTemplate[] = [
     id: "study-notes",
     name: "Study notes",
     prompt: [
-      'Turn the transcript of "{{title}}" by {{channel}} into study notes in {{language}}.',
+      'Turn the {{source}} "{{title}}" by {{channel}} into study notes in {{language}}.',
       "Write Markdown with: ## Overview, ## Concepts (term: explanation), ## Step by step, ## Questions to review.",
-      "Stay faithful to the transcript.",
+      "Stay faithful to the content.",
       "",
-      "Transcript:",
+      "Content:",
       "{{transcript}}",
     ].join("\n"),
   },
@@ -54,9 +56,9 @@ export const DEFAULT_TEMPLATES: SummaryTemplate[] = [
     id: "brief",
     name: "One paragraph",
     prompt: [
-      'In {{language}}, summarize "{{title}}" by {{channel}} in one paragraph of at most 120 words, then list 3 takeaways as bullets.',
+      'In {{language}}, summarize the {{source}} "{{title}}" by {{channel}} in one paragraph of at most 120 words, then list 3 takeaways as bullets.',
       "",
-      "Transcript:",
+      "Content:",
       "{{transcript}}",
     ].join("\n"),
   },
@@ -67,6 +69,8 @@ export const DEFAULT_TEMPLATE_SETTINGS: TemplateSettings = {
   globalTemplateId: "key-points",
   channelTemplates: {},
 };
+
+export const SOURCE_LABELS = { video: "YouTube video", page: "web page", pdf: "PDF" } as const;
 
 export function normalizeChannelKey(channelUrl: string): string {
   return channelUrl.trim().replace(/\/+$/, "").toLowerCase();
@@ -98,7 +102,7 @@ export function renderTemplate(prompt: string, variables: TemplateVariables): st
   const instructions = prompt.includes("{{language}}") ? prompt : withLanguage(prompt);
   const body = instructions.includes(TRANSCRIPT_PLACEHOLDER)
     ? instructions
-    : `${instructions}\n\nTranscript:\n${TRANSCRIPT_PLACEHOLDER}`;
+    : `${instructions}\n\nContent:\n${TRANSCRIPT_PLACEHOLDER}`;
   return body.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
     Object.hasOwn(variables, key) ? variables[key as keyof TemplateVariables] : match,
   );

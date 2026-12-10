@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { JobResult } from "../../shared/types.ts";
+import type { DocumentJobResult, JobResult, VideoJobResult } from "../../shared/types.ts";
 import { formatTimestamp, watchUrl } from "../../shared/youtube.ts";
 import { toParagraphs } from "./vtt.ts";
 
@@ -19,18 +19,37 @@ export function safeName(value: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-export function noteRelativePath(result: Pick<JobResult, "video">): string {
-  const { video } = result;
-  return join(safeName(video.channel, "Unknown channel"), `${safeName(video.title, "Video")} [${video.id}].md`);
+/** Top-level folders inside the library, one per kind of source. */
+export const KIND_FOLDERS = { video: "YouTube", page: "Web", pdf: "PDF" } as const;
+
+export function noteRelativePath(result: JobResult): string {
+  if (result.kind === "video") {
+    const { video } = result;
+    return join(
+      KIND_FOLDERS.video,
+      safeName(video.channel, "Unknown channel"),
+      `${safeName(video.title, "Video")} [${video.id}].md`,
+    );
+  }
+  const { document } = result;
+  return join(
+    KIND_FOLDERS[result.kind],
+    safeName(document.site, "Unknown site"),
+    `${safeName(document.title, result.kind === "pdf" ? "Document" : "Page")}.md`,
+  );
 }
 
-export function buildNote(result: JobResult, created: Date): string {
+// The summary sits under "## Summary", so its own headings move one level down.
+const demoteHeadings = (summary: string) => summary.trim().replace(/^(#{1,5}) /gm, "#$1 ");
+
+function buildVideoNote(result: VideoJobResult, created: Date): string {
   const { video } = result;
   const duration = formatTimestamp(video.durationSeconds);
   const frontmatter = [
     "---",
     `title: ${yamlString(video.title)}`,
     `source: ${NOTE_SOURCE}`,
+    "kind: video",
     `url: ${video.url}`,
     `video_id: ${video.id}`,
     `channel: ${yamlString(video.channel)}`,
@@ -58,14 +77,57 @@ export function buildNote(result: JobResult, created: Date): string {
     "",
     "## Summary",
     "",
-    // The summary sits under "## Summary", so its own headings move one level down.
-    result.summary.trim().replace(/^(#{1,5}) /gm, "#$1 "),
+    demoteHeadings(result.summary),
     "",
     "## Transcript",
     "",
     transcript.join("\n\n"),
     "",
   ].join("\n");
+}
+
+function buildDocumentNote(result: DocumentJobResult, created: Date): string {
+  const { document } = result;
+  const tag = result.kind === "pdf" ? "pdf" : "web";
+  const frontmatter = [
+    "---",
+    `title: ${yamlString(document.title)}`,
+    `source: ${NOTE_SOURCE}`,
+    `kind: ${result.kind}`,
+    `url: ${yamlString(document.url)}`,
+    `site: ${yamlString(document.site)}`,
+    ...(document.author ? [`author: ${yamlString(document.author)}`] : []),
+    ...(document.published ? [`published: ${yamlString(document.published)}`] : []),
+    `words: ${result.wordCount}`,
+    ...(document.language ? [`language: ${document.language}`] : []),
+    ...(result.summaryLanguage ? [`summary_language: ${result.summaryLanguage}`] : []),
+    `template: ${yamlString(result.templateName)}`,
+    `model: ${yamlString(result.model)}`,
+    `created: ${created.toISOString()}`,
+    `tags: [${tag}, denote-web]`,
+    "---",
+  ];
+  const byline = [document.site, document.author, `${result.wordCount} words`].filter(Boolean).join(" · ");
+  return [
+    ...frontmatter,
+    "",
+    `# ${document.title.replace(/\s+/g, " ")}`,
+    "",
+    `[${result.kind === "pdf" ? "Open PDF" : "Open page"}](<${document.url}>) · ${byline} #${tag}`,
+    "",
+    "## Summary",
+    "",
+    demoteHeadings(result.summary),
+    "",
+    result.kind === "pdf" ? "## Text" : "## Page text",
+    "",
+    result.text.trim(),
+    "",
+  ].join("\n");
+}
+
+export function buildNote(result: JobResult, created: Date): string {
+  return result.kind === "video" ? buildVideoNote(result, created) : buildDocumentNote(result, created);
 }
 
 /** Never overwrites: an existing note may hold the user's own edits. */

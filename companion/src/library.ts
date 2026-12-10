@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import type { LibraryEntry, LibraryNote } from "../../shared/types.ts";
+import type { LibraryEntry, LibraryNote, SourceKind } from "../../shared/types.ts";
 import { NOTE_SOURCE, parseFrontmatter } from "./note.ts";
 
 const MAX_NOTE_BYTES = 8 * 1024 * 1024;
@@ -9,6 +9,12 @@ const SNIPPET_RADIUS = 90;
 interface IndexedNote extends LibraryNote {
   haystack: string;
   body: string;
+}
+
+function noteKind(fields: Record<string, string>): SourceKind | null {
+  if (fields.kind === "page" || fields.kind === "pdf") return fields.kind;
+  // Notes written before pages and PDFs existed have no kind.
+  return fields.video_id ? "video" : null;
 }
 
 async function readNote(libraryPath: string, file: string): Promise<IndexedNote | null> {
@@ -21,12 +27,16 @@ async function readNote(libraryPath: string, file: string): Promise<IndexedNote 
   }
   if (markdown.length > MAX_NOTE_BYTES) return null;
   const { fields, body } = parseFrontmatter(markdown);
-  if (fields.source !== NOTE_SOURCE || !fields.video_id) return null;
-  const title = fields.title ?? fields.video_id;
-  const channel = fields.channel ?? "";
+  if (fields.source !== NOTE_SOURCE) return null;
+  const kind = noteKind(fields);
+  if (!kind) return null;
+  const videoId = kind === "video" ? (fields.video_id ?? null) : null;
+  const title = fields.title || videoId || "Untitled";
+  const channel = (kind === "video" ? fields.channel : fields.site) ?? "";
   return {
     path: relative(libraryPath, file).split(sep).join("/"),
-    videoId: fields.video_id,
+    kind,
+    videoId,
     title,
     channel,
     url: fields.url ?? "",
@@ -74,13 +84,15 @@ function snippetAround(body: string, term: string): string {
 }
 
 function toEntry(note: IndexedNote, snippet: string): LibraryEntry {
-  const { path, videoId, title, channel, url, created, template } = note;
-  return { path, videoId, title, channel, url, created, template, snippet };
+  const { path, kind, videoId, title, channel, url, created, template } = note;
+  return { path, kind, videoId, title, channel, url, created, template, snippet };
 }
 
 export interface LibraryQuery {
   query?: string;
   videoId?: string;
+  url?: string;
+  kind?: SourceKind;
   limit?: number;
 }
 
@@ -88,6 +100,8 @@ export async function searchLibrary(libraryPath: string, query: LibraryQuery = {
   const terms = (query.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const notes = (await scan(libraryPath))
     .filter((note) => !query.videoId || note.videoId === query.videoId)
+    .filter((note) => !query.url || note.url === query.url)
+    .filter((note) => !query.kind || note.kind === query.kind)
     .filter((note) => terms.every((term) => note.haystack.includes(term)));
 
   const inTitle = (note: IndexedNote) => terms.length > 0 && terms.every((term) => note.title.toLowerCase().includes(term));

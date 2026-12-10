@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Denote for YouTube",
-  "short_name": "Denote YT",
+  "name": "Denote Web",
+  "short_name": "Denote Web",
   "version": "0.1.0",
-  "description": "Turn YouTube videos into local transcripts and summaries, saved as Markdown in your Denote vault.",
+  "description": "Summarize YouTube videos, web pages and PDFs with a local or subscription model, saved as Markdown in your Denote vault.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",
@@ -12,7 +12,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Summarize this YouTube video",
+    "default_title": "Summarize with Denote",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"
@@ -26,11 +26,20 @@
     "page": "sidepanel.html#settings",
     "open_in_tab": true
   },
-  "permissions": ["sidePanel", "storage"],
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting"
+  ],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://m.youtube.com/*",
     "https://music.youtube.com/*",
     "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*",
+    "file:///*"
   ]
 }

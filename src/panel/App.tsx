@@ -2,6 +2,7 @@ import { BookOpen, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CompanionStatus } from "../../shared/types.ts";
 import { CompanionError, createCompanionClient } from "../lib/companion.ts";
+import { siteOf } from "../lib/document.ts";
 import {
   DEFAULT_SETTINGS,
   type ExtensionSettings,
@@ -9,7 +10,7 @@ import {
   onSettingsChanged,
   saveSettings,
 } from "../lib/settings.ts";
-import { useActiveVideo } from "./useActiveVideo.ts";
+import { useActiveSource } from "./useActiveSource.ts";
 import { Library } from "./views/Library.tsx";
 import { Settings } from "./views/Settings.tsx";
 import { Summarize } from "./views/Summarize.tsx";
@@ -38,7 +39,7 @@ export function App() {
   const [view, setView] = useState<View>(initialView);
   const [openNotePath, setOpenNotePath] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>({ state: "checking", status: null, message: "" });
-  const video = useActiveVideo();
+  const source = useActiveSource();
 
   useEffect(() => {
     loadSettings().then(setSettings, (error: Error) => {
@@ -95,6 +96,13 @@ export function App() {
 
   if (!settings || !client) return null;
 
+  const currentSource =
+    source.kind === "video" && source.video.channelUrl
+      ? { key: source.video.channelUrl, label: source.video.channel || "current channel" }
+      : source.kind === "document" && siteOf(source.url).siteUrl
+        ? { key: siteOf(source.url).siteUrl, label: siteOf(source.url).site }
+        : null;
+
   const openNote = (path: string) => {
     setOpenNotePath(path);
     setView("library");
@@ -107,7 +115,7 @@ export function App() {
           D
         </span>
         <span className="brand-name">Denote</span>
-        <span className="brand-sub">for YouTube</span>
+        <span className="brand-sub">Web</span>
         <span className="spacer" />
         <span className="status-dot" data-state={connection.state} role="status">
           {connection.state === "ok" ? "Companion connected" : connection.state === "error" ? "Companion offline" : "Checking"}
@@ -135,7 +143,7 @@ export function App() {
             updateSettings={updateSettings}
             client={client}
             connection={connection}
-            video={video}
+            source={source}
             onOpenNote={openNote}
             onOpenSettings={() => setView("settings")}
           />
@@ -150,7 +158,7 @@ export function App() {
             client={client}
             connection={connection}
             onRecheck={checkConnection}
-            video={video}
+            currentSource={currentSource}
           />
         )}
       </main>

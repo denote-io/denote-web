@@ -8,7 +8,7 @@ describe("companion client", () => {
   it("sends the token and JSON bodies to localhost", async () => {
     const fetcher = vi.fn(async () => json({ id: "job" }, 202));
     const client = createCompanionClient(47600, "mock-token", fetcher as unknown as typeof fetch);
-    await client.startJob({ videoId: "abcDEF12345", templateName: "T", prompt: "p", language: null, summaryLanguage: "it", saveToVault: true });
+    await client.startJob({ kind: "video", videoId: "abcDEF12345", templateName: "T", prompt: "p", language: null, summaryLanguage: "it", saveToVault: true });
     expect(fetcher).toHaveBeenCalledWith("http://127.0.0.1:47600/jobs", {
       method: "POST",
       headers: { Authorization: "Bearer mock-token", "Content-Type": "application/json" },

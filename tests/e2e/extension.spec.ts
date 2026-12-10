@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { type BrowserContext, chromium, expect, type Page, test, type Worker } from "@playwright/test";
+import { mockPdf } from "../mock-pdf.ts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const DIST = join(ROOT, "dist");
@@ -14,6 +15,7 @@ const VIDEO_URL = "https://www.youtube.com/watch?v=mockVID0001";
 let workDir: string;
 let vault: string;
 let llm: Server;
+let llmUrl: string;
 let companion: ChildProcess;
 let companionLog = "";
 let port: number;
@@ -22,6 +24,12 @@ let context: BrowserContext;
 let worker: Worker;
 let extensionId: string;
 const prompts: string[] = [];
+
+const ARTICLE = `<!doctype html><html lang="it"><head><title>Mock focaccia article</title></head><body>
+<nav>Mock navigation links</nav><article><h1>Mock focaccia article</h1>
+<p>${"Focaccia needs olive oil, a long rise and a hot oven. ".repeat(10)}</p>
+<p>${"Dimple the dough with oiled fingers before baking. ".repeat(10)}</p></article>
+<footer>Mock footer</footer></body></html>`;
 
 async function freePort(): Promise<number> {
   const probe = createServer();
@@ -36,6 +44,19 @@ async function startMockModel(): Promise<string> {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
     request.on("end", () => {
+      if (request.url === "/article") {
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return response.end(ARTICLE);
+      }
+      if (request.url === "/papers/mock-paper.pdf") {
+        // Headless Chromium downloads PDFs instead of showing them, so the tab gets a page and the extension the PDF.
+        if (request.headers["sec-fetch-dest"] === "document") {
+          response.writeHead(200, { "Content-Type": "text/html" });
+          return response.end("<title>mock-paper.pdf</title><p>PDF viewer stand-in</p>");
+        }
+        response.writeHead(200, { "Content-Type": "application/pdf" });
+        return response.end(Buffer.from(mockPdf(["Mock paper says rye needs more water."], "Mock Rye Paper")));
+      }
       response.writeHead(200, { "Content-Type": "application/json" });
       if (request.url === "/v1/models") return response.end(JSON.stringify({ data: [{ id: "mock-llama" }] }));
       if (request.url === "/v1/chat/completions") {
@@ -56,8 +77,8 @@ test.beforeAll(async () => {
   vault = join(workDir, "vault");
   const home = join(workDir, "home");
   await mkdir(home, { recursive: true });
-  const modelUrl = await startMockModel();
-  await writeFile(join(home, "config.json"), JSON.stringify({ vaultPath: vault, llm: { baseUrl: modelUrl } }));
+  llmUrl = await startMockModel();
+  await writeFile(join(home, "config.json"), JSON.stringify({ vaultPath: vault, llm: { baseUrl: llmUrl } }));
 
   port = await freePort();
   companion = spawn(process.execPath, [join(ROOT, "companion", "src", "main.ts"), "--port", String(port)], {
@@ -106,17 +127,6 @@ test.afterAll(async () => {
   if (workDir) await rm(workDir, { recursive: true, force: true });
 });
 
-const tabState = (urlPattern: string) =>
-  worker.evaluate(async (pattern) => {
-    const [tab] = await chrome.tabs.query({ url: pattern });
-    if (tab?.id === undefined) return null;
-    const [enabled, panel] = await Promise.all([
-      chrome.action.isEnabled(tab.id),
-      chrome.sidePanel.getOptions({ tabId: tab.id }),
-    ]);
-    return { action: enabled, panel: panel.enabled === true };
-  }, urlPattern);
-
 async function openPanel(hash = ""): Promise<Page> {
   const page = await context.newPage();
   await page.setViewportSize({ width: 420, height: 760 });
@@ -124,14 +134,12 @@ async function openPanel(hash = ""): Promise<Page> {
   return page;
 }
 
-test("is available only on YouTube video tabs", async () => {
-  const video = await context.newPage();
-  await video.goto(VIDEO_URL);
-  await expect.poll(() => tabState("https://www.youtube.com/watch*")).toEqual({ action: true, panel: true });
-
-  await video.goto("https://www.youtube.com/feed/subscriptions");
-  await expect.poll(() => tabState("https://www.youtube.com/feed/*")).toEqual({ action: false, panel: false });
-  await video.close();
+test("opens its panel from the toolbar on any tab", async () => {
+  const behavior = await worker.evaluate(async () => ({
+    panel: (await chrome.sidePanel.getOptions({})).enabled,
+    onClick: (await chrome.sidePanel.getPanelBehavior()).openPanelOnActionClick,
+  }));
+  expect(behavior).toEqual({ panel: true, onClick: true });
 });
 
 test("pairs, summarizes the current video, saves it and finds it in the library", async () => {
@@ -152,7 +160,7 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await expect(panel.getByText("mock-yt-dlp")).toBeVisible();
 
   await panel.getByRole("tab", { name: "Summarize" }).click();
-  await expect(panel.getByText("Open a YouTube video")).toBeVisible();
+  await expect(panel.getByText("Open a video, page or PDF")).toBeVisible();
 
   // The panel follows the active tab, exactly as it does when docked beside a video.
   await video.bringToFront();
@@ -167,7 +175,7 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
 
   await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
   await expect(panel.locator(".markdown strong")).toHaveText("mock summary");
-  const notePath = join(vault, "YouTube", "Mock Channel", "Mock video about sourdough [mockVID0001].md");
+  const notePath = join(vault, "Denote Web", "YouTube", "Mock Channel", "Mock video about sourdough [mockVID0001].md");
   await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveAttribute(
     "href",
     `denote:///${notePath.slice(1).split("/").map(encodeURIComponent).join("/")}`,
@@ -190,4 +198,41 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await panel.getByRole("button", { name: "Library" }).click();
   await panel.getByRole("searchbox", { name: "Search library" }).fill("no such words here");
   await expect(panel.getByText("No matches")).toBeVisible();
+});
+
+test("summarizes a web page and a PDF with their own forms", async () => {
+  const page = await context.newPage();
+  await page.goto(`${llmUrl}/article`);
+  const panel = await openPanel();
+  await page.bringToFront();
+
+  await expect(panel.getByRole("heading", { name: "Mock focaccia article" })).toBeVisible();
+  await expect(panel.getByText("Web page · 127.0.0.1")).toBeVisible();
+  await expect(panel.getByLabel("Transcript language")).toHaveCount(0);
+  await panel.getByLabel("Summary language").selectOption({ label: "Same as the page" });
+  await panel.getByRole("button", { name: "Summarize page" }).click();
+
+  await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
+  expect(prompts.at(-1)).toContain("Summarize the web page \"Mock focaccia article\" by 127.0.0.1");
+  expect(prompts.at(-1)).toContain("Write Markdown in Italian");
+  expect(prompts.at(-1)).toContain("Dimple the dough with oiled fingers");
+  expect(prompts.at(-1)).not.toContain("Mock navigation links");
+  const pageNote = await readFile(join(vault, "Denote Web", "Web", "127.0.0.1", "Mock focaccia article.md"), "utf8");
+  expect(pageNote).toContain("kind: page");
+  expect(pageNote).toContain("## Page text");
+
+  await page.goto(`${llmUrl}/papers/mock-paper.pdf`);
+  await page.bringToFront();
+  await expect(panel.getByText("PDF · 127.0.0.1")).toBeVisible();
+  await panel.getByRole("button", { name: "Summarize PDF" }).click();
+  await expect(panel.getByText("PDF, 7 words")).toBeVisible();
+  expect(prompts.at(-1)).toContain("Summarize the PDF \"Mock Rye Paper\"");
+  expect(prompts.at(-1)).toContain("Mock paper says rye needs more water.");
+  const pdfNote = await readFile(join(vault, "Denote Web", "PDF", "127.0.0.1", "Mock Rye Paper.md"), "utf8");
+  expect(pdfNote).toContain("tags: [pdf, denote-web]");
+
+  await panel.getByRole("tab", { name: "Library" }).click();
+  await panel.getByLabel("Kind").selectOption({ label: "PDFs" });
+  await expect(panel.getByRole("button", { name: /Mock Rye Paper/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Mock focaccia article/ })).toHaveCount(0);
 });

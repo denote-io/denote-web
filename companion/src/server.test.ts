@@ -43,7 +43,7 @@ describe("companion server", () => {
         version: "0.0.0-test",
         libraryPath: "/mock/missing-library",
         tools: [],
-        llm: { available: false, provider: null, baseUrl: null, models: [], detail: "mock" },
+        llm: { available: false, provider: null, location: "local", baseUrl: null, models: [], detail: "mock" },
         whisper: { name: "whisper", available: false, detail: "mock" },
       }),
     });
@@ -78,7 +78,8 @@ describe("companion server", () => {
     expect(jobs.start).toHaveBeenCalledWith(expect.objectContaining({ videoId: "abcDEF12345", saveToVault: true }));
 
     expect((await call("/jobs", { method: "POST", body: "{nope" })).status).toBe(400);
-    expect((await call("/jobs", { method: "POST", body: "x".repeat(300_000) })).status).toBe(413);
+    expect((await call("/jobs", { method: "POST", body: "x".repeat(13_000_000) })).status).toBe(413);
+    expect((await call("/config", { method: "PUT", body: "x".repeat(300_000) })).status).toBe(413);
   });
 
   it("reads and cancels jobs", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chunkSegments, summarize } from "./summarize.ts";
 
-const variables = { title: "Mock video", channel: "Mock Channel", url: "https://example.test", language: "en" };
+const variables = { source: "YouTube video", title: "Mock video", channel: "Mock Channel", url: "https://example.test", language: "en" };
 
 describe("chunkSegments", () => {
   it("packs lines up to the limit and splits oversized lines", () => {
@@ -45,8 +45,8 @@ describe("summarize", () => {
     });
     const final = prompts.at(-1) ?? "";
     expect(prompts.length).toBeGreaterThan(2);
-    expect(prompts[0]).toMatch(/^This is part 1 of \d+ of the transcript of the video "Mock video"/);
-    expect(final).toMatch(/^FINAL in en \(Condensed notes of the full transcript\)\nnotes 1/);
+    expect(prompts[0]).toMatch(/^This is part 1 of \d+ of the YouTube video "Mock video"/);
+    expect(final).toMatch(/^FINAL in en \(Condensed notes of the full content\)\nnotes 1/);
     expect(final).not.toContain("xxxx");
     expect(progress.at(-1)).toBe("Writing the summary");
   });

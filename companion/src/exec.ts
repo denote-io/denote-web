@@ -1,12 +1,16 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
+import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
 export interface RunOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   cwd?: string;
+  /** Written to the program's stdin, which is otherwise closed. */
+  input?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface RunResult {
@@ -38,9 +42,15 @@ export const run: Runner = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
+      env: options.env,
       signal: options.signal,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     });
+    if (options.input !== undefined) {
+      // A program that exits without reading stdin raises EPIPE; its exit code tells the real story.
+      child.stdin?.on("error", () => undefined);
+      child.stdin?.end(options.input);
+    }
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let size = 0;
@@ -60,8 +70,8 @@ export const run: Runner = (command, args, options = {}) =>
       }
       target.push(chunk);
     };
-    child.stdout.on("data", collect(stdout));
-    child.stderr.on("data", collect(stderr));
+    child.stdout?.on("data", collect(stdout));
+    child.stderr?.on("data", collect(stderr));
     child.on("error", (error) => {
       if (timer) clearTimeout(timer);
       reject(
@@ -85,7 +95,7 @@ export const run: Runner = (command, args, options = {}) =>
     });
   });
 
-const EXTRA_BIN_DIRS = ["/opt/homebrew/bin", "/usr/local/bin"];
+const EXTRA_BIN_DIRS = ["/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin")];
 
 export async function findExecutable(names: string[], env = process.env): Promise<string | null> {
   const dirs = [...(env.PATH ?? "").split(delimiter).filter(Boolean), ...EXTRA_BIN_DIRS];

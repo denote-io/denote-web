@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getNote, LibraryAccessError, searchLibrary } from "./library.ts";
 import { buildNote, writeNote } from "./note.ts";
-import { mockResult } from "./fixtures.ts";
+import { mockDocumentResult, mockResult } from "./fixtures.ts";
 
 describe("library", () => {
   let root: string;
@@ -36,6 +36,16 @@ describe("library", () => {
     expect(hits).toHaveLength(1);
     expect(hits[0]?.snippet).toContain("later line about gardening");
     expect(await searchLibrary(library, { query: "gardening sourdough" })).toEqual([]);
+  });
+
+  it("indexes pages and filters by kind and url", async () => {
+    const page = mockDocumentResult();
+    await writeNote(library, join("Web", "mock.example", "Bread.md"), buildNote(page, new Date("2026-03-01T00:00:00Z")));
+    const [entry] = await searchLibrary(library, { kind: "page" });
+    expect(entry).toMatchObject({ kind: "page", videoId: null, channel: "mock.example", url: page.document.url });
+    expect(await searchLibrary(library, { url: page.document.url })).toHaveLength(1);
+    expect((await searchLibrary(library, { kind: "video" })).every((item) => item.kind === "video")).toBe(true);
+    expect((await searchLibrary(library, { query: "water" })).map((item) => item.kind)).toEqual(["page"]);
   });
 
   it("filters by video id", async () => {

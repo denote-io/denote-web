@@ -4,6 +4,7 @@ import type {
   JobSnapshot,
   LibraryEntry,
   LibraryNote,
+  SourceKind,
   SummarizeRequest,
 } from "../../shared/types.ts";
 
@@ -24,7 +25,7 @@ export interface CompanionClient {
   startJob(request: SummarizeRequest): Promise<JobSnapshot>;
   getJob(id: string): Promise<JobSnapshot>;
   cancelJob(id: string): Promise<void>;
-  library(query: { q?: string; videoId?: string }): Promise<{ libraryPath: string; entries: LibraryEntry[] }>;
+  library(query: { q?: string; videoId?: string; url?: string; kind?: SourceKind }): Promise<{ libraryPath: string; entries: LibraryEntry[] }>;
   note(path: string): Promise<LibraryNote & { absolutePath: string }>;
 }
 

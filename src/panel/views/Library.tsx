@@ -1,6 +1,6 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { LibraryEntry, LibraryNote } from "../../../shared/types.ts";
+import type { LibraryEntry, LibraryNote, SourceKind } from "../../../shared/types.ts";
 import type { CompanionClient } from "../../lib/companion.ts";
 import { denoteLink } from "../../lib/video.ts";
 import type { Connection } from "../App.tsx";
@@ -15,12 +15,15 @@ interface Props {
 
 type OpenNote = LibraryNote & { absolutePath: string };
 
+const KIND_LABELS: Record<SourceKind, string> = { video: "Video", page: "Page", pdf: "PDF" };
+
 function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\n[\s\S]*?\n---\n?/, "");
 }
 
 export function Library({ client, connection, openPath, onOpenPath }: Props) {
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<SourceKind | "">("");
   const [entries, setEntries] = useState<LibraryEntry[] | null>(null);
   const [note, setNote] = useState<OpenNote | null>(null);
   const [error, setError] = useState("");
@@ -30,7 +33,7 @@ export function Library({ client, connection, openPath, onOpenPath }: Props) {
     if (!connected) return;
     let disposed = false;
     const timer = setTimeout(() => {
-      client.library({ q: query.trim() }).then(
+      client.library({ q: query.trim(), kind: kind || undefined }).then(
         (result) => {
           if (disposed) return;
           setEntries(result.entries);
@@ -45,7 +48,7 @@ export function Library({ client, connection, openPath, onOpenPath }: Props) {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [client, connected, query]);
+  }, [client, connected, query, kind]);
 
   useEffect(() => {
     if (!openPath || !connected) {
@@ -101,14 +104,28 @@ export function Library({ client, connection, openPath, onOpenPath }: Props) {
 
   return (
     <>
-      <input
-        className="input"
-        type="search"
-        value={query}
-        placeholder="Search transcripts, summaries and titles"
-        aria-label="Search library"
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      <div className="row">
+        <input
+          className="input grow"
+          type="search"
+          value={query}
+          placeholder="Search summaries, transcripts and page text"
+          aria-label="Search library"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <select
+          className="select"
+          style={{ width: "auto" }}
+          value={kind}
+          aria-label="Kind"
+          onChange={(event) => setKind(event.target.value as SourceKind | "")}
+        >
+          <option value="">All</option>
+          <option value="video">Videos</option>
+          <option value="page">Pages</option>
+          <option value="pdf">PDFs</option>
+        </select>
+      </div>
       {error && (
         <p className="notice" data-tone="error" role="alert" style={{ marginTop: 10 }}>
           {error}
@@ -117,7 +134,7 @@ export function Library({ client, connection, openPath, onOpenPath }: Props) {
       {entries && entries.length === 0 && (
         <div className="empty">
           <p className="empty-title">{query ? "No matches" : "Your library is empty"}</p>
-          <p>{query ? "Try fewer or different words." : "Summarize a video and it shows up here."}</p>
+          <p>{query ? "Try fewer or different words." : "Summarize a video, page or PDF and it shows up here."}</p>
         </div>
       )}
       <ul className="list" style={{ marginTop: 8 }}>
@@ -126,7 +143,7 @@ export function Library({ client, connection, openPath, onOpenPath }: Props) {
             <button type="button" className="list-item" onClick={() => onOpenPath(entry.path)}>
               <span className="list-item-title">{entry.title}</span>
               <span className="meta">
-                {entry.channel}
+                {KIND_LABELS[entry.kind]} · {entry.channel}
                 {entry.created ? ` · ${entry.created.slice(0, 10)}` : ""}
                 {entry.template ? ` · ${entry.template}` : ""}
               </span>

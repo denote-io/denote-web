@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
   CompanionConfig,
+  DocumentMetadata,
+  DocumentSummarizeRequest,
   JobResult,
   JobSnapshot,
   JobStep,
@@ -12,8 +14,10 @@ import type {
   SummarizeRequest,
   TranscriptSegment,
   TranscriptSource,
+  VideoSummarizeRequest,
 } from "../../shared/types.ts";
 import { languageName } from "../../shared/languages.ts";
+import { SOURCE_LABELS } from "../../shared/templates.ts";
 import { isVideoId } from "../../shared/youtube.ts";
 import type { Chat } from "./llm.ts";
 import { buildNote, noteRelativePath, writeNote } from "./note.ts";
@@ -33,40 +37,99 @@ export interface PipelineDeps {
   ytdlp: () => Promise<YtDlp>;
   /** Rejects with a helpful message when no Whisper backend is installed. */
   whisper: () => Promise<AudioTranscriber>;
-  openChat: (signal: AbortSignal) => Promise<{ chat: Chat; model: string }>;
+  /** `contextChars` is the chunk size that suits the model. */
+  openChat: (signal: AbortSignal) => Promise<{ chat: Chat; model: string; contextChars: number }>;
   now?: () => Date;
 }
 
 export class RequestError extends Error {}
 
 const MAX_PROMPT_CHARS = 20_000;
+const MAX_DOCUMENT_CHARS = 2_000_000;
 const MAX_KEPT_JOBS = 20;
+const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+type Raw = Record<string, unknown>;
+const record = (value: unknown): Raw => (value && typeof value === "object" ? (value as Raw) : {});
+
+function languageCode(raw: Raw, field: string): string | null {
+  const value = raw[field];
+  const code = typeof value === "string" && value.trim() ? value.trim() : null;
+  if (code && !LANGUAGE_CODE.test(code)) throw new RequestError(`${field} must be a language code such as en or it.`);
+  return code;
+}
+
+function shortText(raw: Raw, field: string, max: number): string {
+  const value = raw[field];
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+
+function httpUrl(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.length > 4096) throw new RequestError(`${field} must be a URL.`);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new RequestError(`${field} must be a URL.`);
+  }
+  if (!["http:", "https:", "file:"].includes(url.protocol)) throw new RequestError(`${field} must be an http, https or file URL.`);
+  return url.href;
+}
+
+function validateDocument(input: unknown): DocumentMetadata {
+  const raw = record(input);
+  if (raw.kind !== "page" && raw.kind !== "pdf") throw new RequestError("document.kind must be page or pdf.");
+  const url = httpUrl(raw.url, "document.url");
+  const site = shortText(raw, "site", 200) || new URL(url).hostname || "Local files";
+  return {
+    kind: raw.kind,
+    url,
+    title: shortText(raw, "title", 300) || site,
+    site,
+    siteUrl: typeof raw.siteUrl === "string" && raw.siteUrl ? httpUrl(raw.siteUrl, "document.siteUrl") : "",
+    author: shortText(raw, "author", 200) || null,
+    published: shortText(raw, "published", 40) || null,
+    language: languageCode(raw, "language"),
+  };
+}
 
 export function validateRequest(input: unknown): SummarizeRequest {
-  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  if (typeof raw.videoId !== "string" || !isVideoId(raw.videoId)) {
-    throw new RequestError("videoId must be a YouTube video id.");
-  }
+  const raw = record(input);
   if (typeof raw.prompt !== "string" || !raw.prompt.trim() || raw.prompt.length > MAX_PROMPT_CHARS) {
     throw new RequestError(`prompt must be a non-empty string of at most ${MAX_PROMPT_CHARS} characters.`);
   }
-  const languageCode = (field: "language" | "summaryLanguage") => {
-    const value = raw[field];
-    const code = typeof value === "string" && value.trim() ? value.trim() : null;
-    if (code && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(code)) {
-      throw new RequestError(`${field} must be a language code such as en or it.`);
-    }
-    return code;
-  };
-  return {
-    videoId: raw.videoId,
+  const base = {
     prompt: raw.prompt,
     templateName: typeof raw.templateName === "string" ? raw.templateName.slice(0, 120) : "Custom",
-    language: languageCode("language"),
-    summaryLanguage: languageCode("summaryLanguage"),
+    summaryLanguage: languageCode(raw, "summaryLanguage"),
     saveToVault: raw.saveToVault !== false,
   };
+  if (raw.kind === "document") {
+    if (typeof raw.text !== "string" || !raw.text.trim()) throw new RequestError("text must be the document's text.");
+    if (raw.text.length > MAX_DOCUMENT_CHARS) {
+      throw new RequestError(`The document is too long (${raw.text.length} characters, at most ${MAX_DOCUMENT_CHARS}).`);
+    }
+    return { ...base, kind: "document", document: validateDocument(raw.document), text: raw.text };
+  }
+  if (raw.kind !== undefined && raw.kind !== "video") throw new RequestError("kind must be video or document.");
+  if (typeof raw.videoId !== "string" || !isVideoId(raw.videoId)) {
+    throw new RequestError("videoId must be a YouTube video id.");
+  }
+  return { ...base, kind: "video", videoId: raw.videoId, language: languageCode(raw, "language") };
 }
+
+/** Blank lines separate paragraphs; each becomes one chunkable segment. */
+export function documentSegments(text: string): TranscriptSegment[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .map((paragraph, index) => ({ start: index, text: paragraph }));
+}
+
+export const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+type StepUpdate = (id: JobStepId, state: JobStepState, detail?: string) => void;
 
 interface Job {
   snapshot: JobSnapshot;
@@ -117,7 +180,7 @@ export class JobManager {
   async #run(job: Job, request: SummarizeRequest): Promise<void> {
     const { snapshot, controller } = job;
     const { signal } = controller;
-    const step = (id: JobStepId, state: JobStepState, detail = "") => {
+    const step: StepUpdate = (id, state, detail = "") => {
       const target = snapshot.steps.find((candidate) => candidate.id === id);
       if (target) Object.assign(target, { state, detail });
     };
@@ -125,71 +188,10 @@ export class JobManager {
 
     try {
       dir = await mkdtemp(join(tmpdir(), "denote-web-"));
-      const config = this.#deps.config();
-
-      step("metadata", "running", "Reading video details");
-      const ytdlp = await this.#deps.ytdlp();
-      const info = await ytdlp.fetchInfo(request.videoId, signal);
-      const { chat, model } = await this.#deps.openChat(signal);
-      step("metadata", "done", info.video.title);
-
-      let segments: TranscriptSegment[] = [];
-      let transcriptSource: TranscriptSource = "whisper";
-      let transcriptLanguage = request.language ?? info.video.language;
-      const track = pickSubtitleTrack(info, request.language);
-      if (track) {
-        step("transcript", "running", `Downloading ${track.language} ${track.source}`);
-        try {
-          segments = await ytdlp.downloadSubtitles(request.videoId, track, dir, signal);
-          transcriptSource = track.source;
-          transcriptLanguage = track.language.replace(/-orig$/, "");
-        } catch (error) {
-          if (signal.aborted) throw error;
-          console.error(`[job ${snapshot.id}] Subtitles failed, falling back to Whisper: ${(error as Error).message}`);
-        }
-      }
-      if (segments.length === 0) {
-        step("transcript", "running", "No subtitles: looking for Whisper");
-        const transcribeAudio = await this.#deps.whisper();
-        step("transcript", "running", "No subtitles: downloading audio");
-        const wav = await ytdlp.downloadAudio(request.videoId, dir, signal);
-        step("transcript", "running", "Transcribing with Whisper (this can take a while)");
-        // Telling Whisper the spoken language is more reliable than letting it guess.
-        segments = await transcribeAudio(wav, request.language ?? info.video.language, dir, signal);
-        transcriptSource = "whisper";
-        if (segments.length === 0) throw new Error("Whisper returned an empty transcript.");
-      }
-      step("transcript", "done", `${transcriptSource}, ${segments.length} lines`);
-
-      const summaryLanguage = request.summaryLanguage ?? transcriptLanguage;
-      step("summary", "running", `Summarizing with ${model}`);
-      const summary = await summarize({
-        prompt: request.prompt,
-        variables: {
-          title: info.video.title,
-          channel: info.video.channel,
-          url: info.video.url,
-          language: summaryLanguage ? languageName(summaryLanguage) : "the language of the transcript",
-        },
-        segments,
-        contextChars: config.llm.contextChars,
-        chat,
-        signal,
-        onProgress: (detail) => step("summary", "running", `${detail} (${model})`),
-      });
-      step("summary", "done", model);
-
-      const result: JobResult = {
-        video: info.video,
-        transcriptSource,
-        transcriptLanguage,
-        summaryLanguage,
-        transcript: segments,
-        summary,
-        model,
-        templateName: request.templateName,
-        notePath: null,
-      };
+      const result =
+        request.kind === "video"
+          ? await this.#runVideo(request, dir, signal, step, snapshot.id)
+          : await this.#runDocument(request, signal, step);
       if (request.saveToVault) {
         step("save", "running", "Writing the note");
         const created = this.#deps.now?.() ?? new Date();
@@ -218,5 +220,137 @@ export class JobManager {
         );
       }
     }
+  }
+
+  async #summarize(
+    prompt: string,
+    variables: { source: string; title: string; channel: string; url: string; language: string },
+    segments: TranscriptSegment[],
+    opened: { chat: Chat; model: string; contextChars: number },
+    signal: AbortSignal,
+    step: StepUpdate,
+  ): Promise<string> {
+    const { chat, model, contextChars } = opened;
+    step("summary", "running", `Summarizing with ${model}`);
+    const summary = await summarize({
+      prompt,
+      variables,
+      segments,
+      contextChars,
+      chat,
+      signal,
+      onProgress: (detail) => step("summary", "running", `${detail} (${model})`),
+    });
+    step("summary", "done", model);
+    return summary;
+  }
+
+  async #runDocument(request: DocumentSummarizeRequest, signal: AbortSignal, step: StepUpdate): Promise<JobResult> {
+    const { document } = request;
+    step("metadata", "running", "Connecting to the model");
+    const opened = await this.#deps.openChat(signal);
+    step("metadata", "done", document.title);
+
+    const segments = documentSegments(request.text);
+    if (segments.length === 0) throw new Error("The document has no text to summarize.");
+    const wordCount = countWords(request.text);
+    step("transcript", "done", `${wordCount} words, ${segments.length} paragraphs`);
+
+    const summaryLanguage = request.summaryLanguage ?? document.language;
+    const summary = await this.#summarize(
+      request.prompt,
+      {
+        source: SOURCE_LABELS[document.kind],
+        title: document.title,
+        channel: document.author ?? document.site,
+        url: document.url,
+        language: summaryLanguage ? languageName(summaryLanguage) : "the language of the content",
+      },
+      segments,
+      opened,
+      signal,
+      step,
+    );
+    return {
+      kind: document.kind,
+      document,
+      text: segments.map((segment) => segment.text).join("\n\n"),
+      wordCount,
+      summaryLanguage,
+      summary,
+      model: opened.model,
+      templateName: request.templateName,
+      notePath: null,
+    };
+  }
+
+  async #runVideo(
+    request: VideoSummarizeRequest,
+    dir: string,
+    signal: AbortSignal,
+    step: StepUpdate,
+    jobId: string,
+  ): Promise<JobResult> {
+    step("metadata", "running", "Reading video details");
+    const ytdlp = await this.#deps.ytdlp();
+    const info = await ytdlp.fetchInfo(request.videoId, signal);
+    const opened = await this.#deps.openChat(signal);
+    step("metadata", "done", info.video.title);
+
+    let segments: TranscriptSegment[] = [];
+    let transcriptSource: TranscriptSource = "whisper";
+    let transcriptLanguage = request.language ?? info.video.language;
+    const track = pickSubtitleTrack(info, request.language);
+    if (track) {
+      step("transcript", "running", `Downloading ${track.language} ${track.source}`);
+      try {
+        segments = await ytdlp.downloadSubtitles(request.videoId, track, dir, signal);
+        transcriptSource = track.source;
+        transcriptLanguage = track.language.replace(/-orig$/, "");
+      } catch (error) {
+        if (signal.aborted) throw error;
+        console.error(`[job ${jobId}] Subtitles failed, falling back to Whisper: ${(error as Error).message}`);
+      }
+    }
+    if (segments.length === 0) {
+      step("transcript", "running", "No subtitles: looking for Whisper");
+      const transcribeAudio = await this.#deps.whisper();
+      step("transcript", "running", "No subtitles: downloading audio");
+      const wav = await ytdlp.downloadAudio(request.videoId, dir, signal);
+      step("transcript", "running", "Transcribing with Whisper (this can take a while)");
+      // Telling Whisper the spoken language is more reliable than letting it guess.
+      segments = await transcribeAudio(wav, request.language ?? info.video.language, dir, signal);
+      transcriptSource = "whisper";
+      if (segments.length === 0) throw new Error("Whisper returned an empty transcript.");
+    }
+    step("transcript", "done", `${transcriptSource}, ${segments.length} lines`);
+
+    const summaryLanguage = request.summaryLanguage ?? transcriptLanguage;
+    const summary = await this.#summarize(
+      request.prompt,
+      {
+        source: SOURCE_LABELS.video,
+        title: info.video.title,
+        channel: info.video.channel,
+        url: info.video.url,
+        language: summaryLanguage ? languageName(summaryLanguage) : "the language of the transcript",
+      },
+      segments,
+      opened,
+      signal,
+      step,
+    );
+    return {
+      kind: "video",
+      video: info.video,
+      transcriptSource,
+      transcriptLanguage,
+      summaryLanguage,
+      transcript: segments,
+      summary,
+      model: opened.model,
+      templateName: request.templateName,
+      notePath: null,
+    };
   }
 }

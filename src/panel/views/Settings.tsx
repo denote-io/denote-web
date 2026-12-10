@@ -4,7 +4,6 @@ import { normalizeChannelKey, type SummaryTemplate } from "../../../shared/templ
 import type { CompanionConfig, LlmProvider, ToolStatus, WhisperBackend } from "../../../shared/types.ts";
 import type { CompanionClient } from "../../lib/companion.ts";
 import { type ExtensionSettings, newTemplateId, type Theme } from "../../lib/settings.ts";
-import type { PageVideo } from "../../lib/video.ts";
 import type { Connection } from "../App.tsx";
 import { LanguageFields } from "../components/LanguageFields.tsx";
 
@@ -14,15 +13,42 @@ interface Props {
   client: CompanionClient;
   connection: Connection;
   onRecheck: () => Promise<void>;
-  video: PageVideo | null;
+  /** Channel or site of the active tab, offered as a template key. */
+  currentSource: { key: string; label: string } | null;
 }
 
 const THEMES: Theme[] = ["dark", "light", "system"];
-const PROVIDERS: { value: LlmProvider; label: string }[] = [
-  { value: "auto", label: "Auto-detect (Ollama, llama.cpp, LM Studio)" },
-  { value: "ollama", label: "Ollama" },
-  { value: "openai", label: "OpenAI-compatible local endpoint" },
+const PROVIDER_GROUPS: { label: string; providers: { value: LlmProvider; label: string }[] }[] = [
+  {
+    label: "Local (nothing leaves this computer)",
+    providers: [
+      { value: "auto", label: "Auto-detect (Ollama, llama.cpp, LM Studio)" },
+      { value: "ollama", label: "Ollama" },
+      { value: "openai", label: "OpenAI-compatible endpoint" },
+    ],
+  },
+  {
+    label: "Your subscription, through its official CLI",
+    providers: [
+      { value: "claude-cli", label: "Claude (Claude Code CLI)" },
+      { value: "codex-cli", label: "ChatGPT (Codex CLI)" },
+      { value: "gemini-cli", label: "Gemini (Gemini CLI)" },
+    ],
+  },
+  {
+    label: "API key",
+    providers: [{ value: "anthropic", label: "Anthropic API (ant auth login or ANTHROPIC_API_KEY)" }],
+  },
 ];
+
+const SUBSCRIPTION_PROVIDERS: LlmProvider[] = ["claude-cli", "codex-cli", "gemini-cli"];
+const ENDPOINT_PROVIDERS: LlmProvider[] = ["auto", "ollama", "openai"];
+
+function modelHint(provider: LlmProvider): string {
+  if (SUBSCRIPTION_PROVIDERS.includes(provider)) return "(empty: the CLI's default model)";
+  if (provider === "anthropic") return "(empty: claude-opus-5-5)";
+  return "(empty: first Llama model the endpoint offers)";
+}
 const WHISPER_BACKENDS: { value: WhisperBackend; label: string }[] = [
   { value: "auto", label: "Auto-detect" },
   { value: "whisper-cpp", label: "whisper.cpp (whisper-cli)" },
@@ -54,7 +80,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-export function Settings({ settings, updateSettings, client, connection, onRecheck, video }: Props) {
+export function Settings({ settings, updateSettings, client, connection, onRecheck, currentSource }: Props) {
   const [port, setPort] = useState(String(settings.companionPort));
   const [token, setToken] = useState(settings.token);
   const [config, setConfig] = useState<CompanionConfig | null>(null);
@@ -131,7 +157,7 @@ export function Settings({ settings, updateSettings, client, connection, onReche
       <section className="section">
         <h2 className="section-title">Companion</h2>
         <p className="notice">
-          The companion runs yt-dlp, Whisper and your local model on this computer. Start it with{" "}
+          The companion runs yt-dlp, Whisper and the model you pick on this computer. Start it with{" "}
           <code>npm run companion</code> and paste the pairing token it prints.
         </p>
         <div className="row">
@@ -173,7 +199,7 @@ export function Settings({ settings, updateSettings, client, connection, onReche
             <StatusRow tool={connection.status.whisper} />
             <StatusRow
               tool={{
-                name: "local model",
+                name: connection.status.llm.location === "local" ? "local model" : "model",
                 available: connection.status.llm.available,
                 detail: connection.status.llm.detail,
               }}
@@ -202,32 +228,50 @@ export function Settings({ settings, updateSettings, client, connection, onReche
           </Field>
 
           <h2 className="section-title" style={{ marginTop: 16 }}>
-            Local model
+            Model
           </h2>
           <Field label="Provider">
             <select
               className="select"
               value={config.llm.provider}
               onChange={(event) =>
-                setConfig({ ...config, llm: { ...config.llm, provider: event.target.value as LlmProvider } })
+                setConfig({ ...config, llm: { ...config.llm, provider: event.target.value as LlmProvider, model: "" } })
               }
             >
-              {PROVIDERS.map((provider) => (
-                <option key={provider.value} value={provider.value}>
-                  {provider.label}
-                </option>
+              {PROVIDER_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.providers.map((provider) => (
+                    <option key={provider.value} value={provider.value}>
+                      {provider.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </Field>
-          <Field label="Endpoint URL" hint="(empty: look on the usual local ports)">
-            <input
-              className="input"
-              value={config.llm.baseUrl}
-              placeholder="http://127.0.0.1:11434"
-              onChange={(event) => setConfig({ ...config, llm: { ...config.llm, baseUrl: event.target.value } })}
-            />
-          </Field>
-          <Field label="Model" hint="(empty: first Llama model the endpoint offers)">
+          {SUBSCRIPTION_PROVIDERS.includes(config.llm.provider) && (
+            <p className="notice" data-tone="warn">
+              Transcripts and page text go to the provider and count against your plan. Install the CLI and sign in once
+              in a terminal; the companion runs it with tools turned off.
+            </p>
+          )}
+          {config.llm.provider === "anthropic" && (
+            <p className="notice" data-tone="warn">
+              Transcripts and page text go to Anthropic and are billed per token. Run <code>ant auth login</code> or set{" "}
+              <code>ANTHROPIC_API_KEY</code> before starting the companion.
+            </p>
+          )}
+          {ENDPOINT_PROVIDERS.includes(config.llm.provider) && (
+            <Field label="Endpoint URL" hint="(empty: look on the usual local ports; hosted APIs read OPENAI_API_KEY)">
+              <input
+                className="input"
+                value={config.llm.baseUrl}
+                placeholder="http://127.0.0.1:11434"
+                onChange={(event) => setConfig({ ...config, llm: { ...config.llm, baseUrl: event.target.value } })}
+              />
+            </Field>
+          )}
+          <Field label="Model" hint={modelHint(config.llm.provider)}>
             <input
               className="input"
               list="models"
@@ -240,15 +284,17 @@ export function Settings({ settings, updateSettings, client, connection, onReche
               ))}
             </datalist>
           </Field>
-          <Field label=".gguf file" hint="(used through llama-server when no endpoint is running)">
-            <input
-              className="input"
-              value={config.llm.ggufPath}
-              placeholder="/Users/you/models/llama-3.2-3b.gguf"
-              onChange={(event) => setConfig({ ...config, llm: { ...config.llm, ggufPath: event.target.value } })}
-            />
-          </Field>
-          <Field label="Transcript characters per request" hint="(longer transcripts are condensed in parts)">
+          {ENDPOINT_PROVIDERS.includes(config.llm.provider) && (
+            <Field label=".gguf file" hint="(used through llama-server when no endpoint is running)">
+              <input
+                className="input"
+                value={config.llm.ggufPath}
+                placeholder="/Users/you/models/llama-3.2-3b.gguf"
+                onChange={(event) => setConfig({ ...config, llm: { ...config.llm, ggufPath: event.target.value } })}
+              />
+            </Field>
+          )}
+          <Field label="Characters per request" hint="(0: automatic; longer content is condensed in parts)">
             <input
               className="input"
               inputMode="numeric"
@@ -307,9 +353,10 @@ export function Settings({ settings, updateSettings, client, connection, onReche
       <section className="section">
         <h2 className="section-title">Templates</h2>
         <p className="notice">
-          Placeholders: <code>{"{{transcript}}"}</code> <code>{"{{title}}"}</code> <code>{"{{channel}}"}</code>{" "}
+          Placeholders: <code>{"{{transcript}}"}</code> (transcript or page text) <code>{"{{source}}"}</code>{" "}
+          <code>{"{{title}}"}</code> <code>{"{{channel}}"}</code> (channel, author or site){" "}
           <code>{"{{language}}"}</code> <code>{"{{url}}"}</code>. Order of use: your choice in the panel, then the
-          channel default, then the global default.
+          channel or site default, then the global default.
         </p>
         <Field label="Global default">
           <select
@@ -359,7 +406,7 @@ export function Settings({ settings, updateSettings, client, connection, onReche
             setTemplates({
               templates: [
                 ...templates,
-                { id: newTemplateId(), name: "New template", prompt: "Summarize this video.\n\n{{transcript}}" },
+                { id: newTemplateId(), name: "New template", prompt: "Summarize this {{source}}.\n\n{{transcript}}" },
               ],
             })
           }
@@ -370,8 +417,8 @@ export function Settings({ settings, updateSettings, client, connection, onReche
       </section>
 
       <section className="section">
-        <h2 className="section-title">Per-channel templates</h2>
-        {Object.keys(channelTemplates).length === 0 && <p className="meta">No channel has its own template yet.</p>}
+        <h2 className="section-title">Per-channel and per-site templates</h2>
+        {Object.keys(channelTemplates).length === 0 && <p className="meta">No channel or site has its own template yet.</p>}
         {Object.entries(channelTemplates).map(([channel, templateId]) => (
           <div key={channel} className="mapping">
             <span className="meta" style={{ overflowWrap: "anywhere" }}>
@@ -403,8 +450,8 @@ export function Settings({ settings, updateSettings, client, connection, onReche
           <input
             className="input grow"
             value={newChannel}
-            placeholder="https://www.youtube.com/@channel"
-            aria-label="Channel URL"
+            placeholder="https://www.youtube.com/@channel or https://example.com"
+            aria-label="Channel or site URL"
             onChange={(event) => setNewChannel(event.target.value)}
           />
           <button
@@ -416,11 +463,11 @@ export function Settings({ settings, updateSettings, client, connection, onReche
               setNewChannel("");
             }}
           >
-            Add channel
+            Add
           </button>
-          {video?.channelUrl && (
-            <button type="button" className="btn btn-ghost" onClick={() => setNewChannel(video.channelUrl)}>
-              Use current channel
+          {currentSource && (
+            <button type="button" className="btn btn-ghost" onClick={() => setNewChannel(currentSource.key)}>
+              Use {currentSource.label}
             </button>
           )}
         </div>
@@ -443,9 +490,9 @@ export function Settings({ settings, updateSettings, client, connection, onReche
         </Field>
         <LanguageFields
           summaryLanguage={settings.summaryLanguage}
-          transcriptLanguage={settings.language}
           onSummaryLanguage={(summaryLanguage) => void updateSettings({ ...settings, summaryLanguage })}
-          onTranscriptLanguage={(language) => void updateSettings({ ...settings, language })}
+          transcript={{ value: settings.language, onChange: (language) => void updateSettings({ ...settings, language }) }}
+          sourceNoun="source"
         />
         <p className="hint" style={{ margin: "-4px 0 10px" }}>
           Keep the transcript in the video's language unless you want YouTube's translated captions.

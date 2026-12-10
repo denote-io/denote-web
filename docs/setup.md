@@ -2,7 +2,8 @@
 
 ## 1. Install the tools
 
-`yt-dlp` is required. On macOS with Homebrew:
+`yt-dlp` is required for videos (pages and PDFs do not need it). On macOS with
+Homebrew:
 
 ```bash
 brew install yt-dlp ffmpeg
@@ -10,7 +11,12 @@ brew install yt-dlp ffmpeg
 
 `ffmpeg` is needed only for the Whisper fallback.
 
-## 2. Pick a local model
+## 2. Pick a model
+
+Choose **Provider** in Settings. **Auto-detect** is the default and only uses
+local models.
+
+### Local
 
 The companion looks for a model in this order and uses the first that answers:
 
@@ -33,10 +39,55 @@ ollama pull llama3.2
 **Model** in Settings selects which one to use. When empty, the first model
 whose name contains "llama" is used, otherwise the first one listed.
 
-Long transcripts: a transcript longer than **Transcript characters per request**
-(default 24000) is condensed part by part, then summarized from the condensed
-notes. Lower the value for small models, raise it for models with a large
-context window.
+### Your subscription (Claude, ChatGPT, Gemini)
+
+Install the official CLI and sign in once in a terminal, then pick it as the
+provider:
+
+| Provider | Install and sign in | Plan |
+| --- | --- | --- |
+| Claude Code CLI | Install [Claude Code](https://code.claude.com), run `claude` and log in. | Claude Pro or Max |
+| Codex CLI | Install [Codex](https://github.com/openai/codex), run `codex` and sign in with ChatGPT. | ChatGPT Plus or Pro |
+| Gemini CLI | Install [Gemini CLI](https://github.com/google-gemini/gemini-cli), run `gemini` and sign in with Google. | Google account |
+
+The companion finds the CLI on `PATH` (also `~/.local/bin`, `/opt/homebrew/bin`
+and `/usr/local/bin`) and runs one headless request per summary, in an empty
+temporary folder:
+
+| CLI | Command |
+| --- | --- |
+| Claude Code | `claude -p --output-format text --tools "" --safe-mode --no-session-persistence [--model M]`, prompt on stdin, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` removed so the subscription is used |
+| Codex | `codex exec --skip-git-repo-check --sandbox read-only --ephemeral --output-last-message <file> [--model M] -`, prompt on stdin |
+| Gemini | `gemini --approval-mode plan --output-format text [--model M] --prompt "..."`, prompt on stdin |
+
+**Model** is optional; empty keeps the CLI's own default. Requests count against
+your plan's usage limits.
+
+### Anthropic API
+
+Pick **Anthropic API**. The companion uses the official Anthropic SDK, which
+finds credentials from `ant auth login` or `ANTHROPIC_API_KEY` in the
+companion's environment:
+
+```bash
+ant auth login   # or export ANTHROPIC_API_KEY before npm run companion
+```
+
+**Model** defaults to `claude-opus-5-5`. On models that support it, refusals fall
+back to another model on Anthropic's side (`fallbacks: "default"`).
+
+### Other hosted APIs
+
+**OpenAI-compatible endpoint** with an **Endpoint URL** that is not on this
+computer (OpenAI, OpenRouter, Groq, Gemini's OpenAI endpoint...) sends
+`OPENAI_API_KEY` from the companion's environment as a bearer token.
+
+### Long content
+
+Content longer than **Characters per request** is condensed part by part, then
+summarized from the condensed notes. The default, 0, means automatic: 24000
+characters for local models, 400000 for cloud models. Lower it for small local
+models.
 
 ## 3. Optional: Whisper for videos without subtitles
 
@@ -79,7 +130,8 @@ while you use the extension.
 In the extension's **Settings**:
 
 - **Vault folder**: the absolute path of the folder you open in Denote.
-- **Folder inside the vault**: where notes go, `YouTube` by default.
+- **Folder inside the vault**: where notes go, `Denote Web` by default, with
+  `YouTube`, `Web` and `PDF` subfolders.
 
 With no vault set, notes are kept in `<config location>/library`.
 
@@ -89,7 +141,12 @@ With no vault set, notes are kept in `<config location>/library`.
 | --- | --- |
 | "Companion offline" | Start `npm run companion`. Check the port in Settings. |
 | "Missing or wrong pairing token" | Paste the token again (`npm run companion -- token`). |
-| The toolbar button is greyed out | It is enabled only on YouTube video pages (`/watch`, `/shorts`, `/live`). |
+| The panel says "Open a video, page or PDF" | The tab is a browser page (`chrome://`, the Web Store) or a YouTube page that is not a video. |
+| "Allow Denote to read pages" | Chrome hides other sites' addresses until you allow it. Press **Allow reading pages**. |
+| A local PDF fails to open | Turn on **Allow access to file URLs** for Denote Web in `chrome://extensions`. |
+| "This PDF has no text layer" | The PDF is a scan. Run OCR on it first (for example `ocrmypdf`). |
 | "No local model found" | Start Ollama or another endpoint, or set a `.gguf` path. Run `npm run doctor`. |
+| "Claude Code is not installed" (or Codex, Gemini) | Install the CLI so the companion's `PATH` finds it, sign in once, then restart the companion. |
+| "Anthropic rejected the credentials" | Run `ant auth login` or export `ANTHROPIC_API_KEY`, then restart the companion. |
 | YouTube answers 429 or asks to sign in | YouTube is rate limiting `yt-dlp`. Try again later and update `yt-dlp`. |
-| The summary ignores the end of a long video | Lower **Transcript characters per request** so the transcript is condensed in parts. |
+| The summary ignores the end of a long video or page | Lower **Characters per request** so the content is condensed in parts. |

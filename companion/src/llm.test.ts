@@ -34,7 +34,7 @@ describe("detectLlm", () => {
       path === "/api/tags" ? { json: { models: [{ name: "mock-mistral" }, { name: "mock-llama3" }] } } : { status: 404, json: {} },
     );
     const status = await detectLlm({ ...DEFAULT_CONFIG.llm, baseUrl });
-    expect(status).toMatchObject({ available: true, provider: "ollama", baseUrl, models: ["mock-mistral", "mock-llama3"] });
+    expect(status).toMatchObject({ available: true, provider: "ollama", location: "local", baseUrl, models: ["mock-mistral", "mock-llama3"] });
     expect(chooseModel(status, "")).toBe("mock-llama3");
     expect(chooseModel(status, "explicit")).toBe("explicit");
   });
@@ -67,7 +67,7 @@ describe("createChat", () => {
       received = { path, body };
       return { json: { message: { content: "<think>hidden</think>\n## TL;DR\nmock" } } };
     });
-    const chat = createChat({ available: true, provider: "ollama", baseUrl, models: [], detail: "" }, "mock-llama3");
+    const chat = createChat({ available: true, provider: "ollama", location: "local", baseUrl, models: [], detail: "" }, "mock-llama3");
     expect(await chat("the prompt")).toBe("## TL;DR\nmock");
     expect(received).toMatchObject({
       path: "/api/chat",
@@ -79,21 +79,21 @@ describe("createChat", () => {
     const baseUrl = await mockEndpoint((path) =>
       path === "/v1/chat/completions" ? { json: { choices: [{ message: { content: " answer " } }] } } : { status: 404, json: {} },
     );
-    const chat = createChat({ available: true, provider: "openai", baseUrl, models: [], detail: "" }, "mock-gguf");
+    const chat = createChat({ available: true, provider: "openai", location: "local", baseUrl, models: [], detail: "" }, "mock-gguf");
     expect(await chat("p")).toBe("answer");
   });
 
   it("surfaces errors and empty answers", async () => {
     const failing = await mockEndpoint(() => ({ status: 404, json: { error: "model not found" } }));
     await expect(
-      createChat({ available: true, provider: "ollama", baseUrl: failing, models: [], detail: "" }, "missing")("p"),
+      createChat({ available: true, provider: "ollama", location: "local", baseUrl: failing, models: [], detail: "" }, "missing")("p"),
     ).rejects.toThrow(/Model missing answered 404.*model not found/);
   });
 
   it("rejects an empty completion", async () => {
     const baseUrl = await mockEndpoint(() => ({ json: { message: { content: "<think>only thoughts</think>" } } }));
     await expect(
-      createChat({ available: true, provider: "ollama", baseUrl, models: [], detail: "" }, "m")("p"),
+      createChat({ available: true, provider: "ollama", location: "local", baseUrl, models: [], detail: "" }, "m")("p"),
     ).rejects.toThrow(/empty answer/);
     expect(cleanCompletion(" a <think>x</think> b ")).toBe("a  b");
   });

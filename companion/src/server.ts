@@ -1,6 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { COMPANION_API_VERSION, type CompanionConfig, type CompanionStatus } from "../../shared/types.ts";
+import {
+  COMPANION_API_VERSION,
+  type CompanionConfig,
+  type CompanionStatus,
+  type SourceKind,
+} from "../../shared/types.ts";
 import { ConfigError } from "./config.ts";
 import { type JobManager, RequestError, validateRequest } from "./jobs.ts";
 import { getNote, LibraryAccessError, searchLibrary } from "./library.ts";
@@ -23,14 +28,22 @@ class HttpError extends Error {
 }
 
 const MAX_BODY_BYTES = 256 * 1024;
+/** Jobs can carry the full text of a long page or PDF. */
+const MAX_JOB_BODY_BYTES = 12 * 1024 * 1024;
+
+function parseKind(value: string | null): SourceKind | undefined {
+  if (!value) return undefined;
+  if (value === "video" || value === "page" || value === "pdf") return value;
+  throw new HttpError(400, "kind must be video, page or pdf.");
+}
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readJson(request: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, "Request body is too large.");
+    if (size > maxBytes) throw new HttpError(413, "Request body is too large.");
     chunks.push(chunk);
   }
   try {
@@ -63,7 +76,7 @@ export function createCompanionServer(deps: ServerDeps): Server {
     if (method === "PUT" && path === "/config") return ok(await deps.updateConfig(await readJson(request)));
 
     if (method === "POST" && path === "/jobs") {
-      const { snapshot } = deps.jobs.start(validateRequest(await readJson(request)));
+      const { snapshot } = deps.jobs.start(validateRequest(await readJson(request, MAX_JOB_BODY_BYTES)));
       return ok(snapshot, 202);
     }
     const jobId = /^\/jobs\/([0-9a-f-]{36})$/.exec(path)?.[1];
@@ -83,6 +96,8 @@ export function createCompanionServer(deps: ServerDeps): Server {
       const entries = await searchLibrary(deps.libraryPath(), {
         query: url.searchParams.get("q") ?? undefined,
         videoId: url.searchParams.get("videoId") ?? undefined,
+        url: url.searchParams.get("url") ?? undefined,
+        kind: parseKind(url.searchParams.get("kind")),
       });
       return ok({ libraryPath: deps.libraryPath(), entries });
     }

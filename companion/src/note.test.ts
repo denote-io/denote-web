@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mockResult } from "./fixtures.ts";
+import { mockDocumentResult, mockResult } from "./fixtures.ts";
 import { buildNote, noteRelativePath, parseFrontmatter, safeName, writeNote } from "./note.ts";
 
 describe("safeName", () => {
@@ -43,7 +43,36 @@ describe("buildNote", () => {
   });
 
   it("places the note under the channel folder", () => {
-    expect(noteRelativePath(mockResult())).toBe(join("Mock Channel", "Mock quoted title part 1 [abcDEF12345].md"));
+    expect(noteRelativePath(mockResult())).toBe(
+      join("YouTube", "Mock Channel", "Mock quoted title part 1 [abcDEF12345].md"),
+    );
+  });
+});
+
+describe("buildNote for documents", () => {
+  it("writes a page note with its text", () => {
+    const note = buildNote(mockDocumentResult(), new Date("2026-03-04T05:06:07Z"));
+    const { fields, body } = parseFrontmatter(note);
+    expect(fields).toMatchObject({
+      title: "Mock article: bread / basics",
+      kind: "page",
+      url: "https://mock.example/articles/sourdough?ref=x",
+      site: "mock.example",
+      author: "Mock Author",
+      words: "8",
+      language: "it",
+      tags: "[web, denote-web]",
+    });
+    expect(body).toContain("[Open page](<https://mock.example/articles/sourdough?ref=x>) · mock.example · Mock Author · 8 words #web");
+    expect(body).toContain("## Summary\n\n### TL;DR\nMock page summary.");
+    expect(body).toContain("## Page text\n\nFirst paragraph about flour.\n\nSecond paragraph about water.");
+  });
+
+  it("files pages and PDFs by site", () => {
+    expect(noteRelativePath(mockDocumentResult())).toBe(join("Web", "mock.example", "Mock article bread basics.md"));
+    const pdf = mockDocumentResult({ kind: "pdf", document: { ...mockDocumentResult().document, kind: "pdf", title: "" } });
+    expect(noteRelativePath(pdf)).toBe(join("PDF", "mock.example", "Document.md"));
+    expect(buildNote(pdf, new Date(0))).toContain("tags: [pdf, denote-web]");
   });
 });
 

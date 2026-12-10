@@ -2,7 +2,7 @@
   "name": "denote-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Chrome extension that turns YouTube videos into local transcripts and summaries, saved in your Denote vault.",
+  "description": "Chrome extension that summarizes YouTube videos, web pages and PDFs with a local or subscription model, saved in your Denote vault.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -21,7 +21,10 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@mozilla/readability": "^0.6.0",
     "lucide-react": "^1.89.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

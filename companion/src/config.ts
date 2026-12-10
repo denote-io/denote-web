@@ -6,12 +6,12 @@ import type { CompanionConfig, LlmProvider, WhisperBackend } from "../../shared/
 
 export const DEFAULT_CONFIG: CompanionConfig = {
   vaultPath: "",
-  libraryFolder: "YouTube",
-  llm: { provider: "auto", baseUrl: "", model: "", ggufPath: "", contextChars: 24000 },
+  libraryFolder: "Denote Web",
+  llm: { provider: "auto", baseUrl: "", model: "", ggufPath: "", contextChars: 0 },
   whisper: { backend: "auto", model: "", endpointUrl: "" },
 };
 
-const LLM_PROVIDERS: LlmProvider[] = ["auto", "ollama", "openai"];
+const LLM_PROVIDERS: LlmProvider[] = ["auto", "ollama", "openai", "anthropic", "claude-cli", "codex-cli", "gemini-cli"];
 const WHISPER_BACKENDS: WhisperBackend[] = ["auto", "whisper-cpp", "openai-whisper", "mlx-whisper", "endpoint"];
 
 export class ConfigError extends Error {}
@@ -69,8 +69,8 @@ export function normalizeConfig(input: unknown, base: CompanionConfig = DEFAULT_
   }
 
   const contextChars = llm.contextChars === undefined ? base.llm.contextChars : Number(llm.contextChars);
-  if (!Number.isInteger(contextChars) || contextChars < 2000 || contextChars > 2_000_000) {
-    throw new ConfigError("llm.contextChars must be an integer between 2000 and 2000000.");
+  if (!Number.isInteger(contextChars) || (contextChars !== 0 && (contextChars < 2000 || contextChars > 2_000_000))) {
+    throw new ConfigError("llm.contextChars must be 0 (automatic) or an integer between 2000 and 2000000.");
   }
 
   return {

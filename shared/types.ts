@@ -19,6 +19,22 @@ export interface VideoMetadata {
   language: string | null;
 }
 
+export type DocumentKind = "page" | "pdf";
+export type SourceKind = "video" | DocumentKind;
+
+/** A web page or PDF the extension read in the browser. */
+export interface DocumentMetadata {
+  kind: DocumentKind;
+  url: string;
+  title: string;
+  /** Host name, used like a YouTube channel for folders and per-site templates. */
+  site: string;
+  siteUrl: string;
+  author: string | null;
+  published: string | null;
+  language: string | null;
+}
+
 export type JobStepId = "metadata" | "transcript" | "summary" | "save";
 export type JobStepState = "pending" | "running" | "done" | "skipped" | "failed";
 
@@ -30,18 +46,31 @@ export interface JobStep {
 
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
-export interface JobResult {
-  video: VideoMetadata;
-  transcriptSource: TranscriptSource;
-  transcriptLanguage: string | null;
+interface JobResultBase {
   /** Language code the summary was requested in. */
   summaryLanguage: string | null;
-  transcript: TranscriptSegment[];
   summary: string;
   model: string;
   templateName: string;
   notePath: string | null;
 }
+
+export interface VideoJobResult extends JobResultBase {
+  kind: "video";
+  video: VideoMetadata;
+  transcriptSource: TranscriptSource;
+  transcriptLanguage: string | null;
+  transcript: TranscriptSegment[];
+}
+
+export interface DocumentJobResult extends JobResultBase {
+  kind: DocumentKind;
+  document: DocumentMetadata;
+  text: string;
+  wordCount: number;
+}
+
+export type JobResult = VideoJobResult | DocumentJobResult;
 
 export interface JobSnapshot {
   id: string;
@@ -51,18 +80,35 @@ export interface JobSnapshot {
   result: JobResult | null;
 }
 
-export interface SummarizeRequest {
-  videoId: string;
+interface SummarizeRequestBase {
   templateName: string;
   prompt: string;
-  /** Transcript language code, or null for the video's own language. */
-  language: string | null;
-  /** Summary language code, or null to follow the transcript. */
+  /** Summary language code, or null to follow the source. */
   summaryLanguage: string | null;
   saveToVault: boolean;
 }
 
-export type LlmProvider = "auto" | "ollama" | "openai";
+export interface VideoSummarizeRequest extends SummarizeRequestBase {
+  kind: "video";
+  videoId: string;
+  /** Transcript language code, or null for the video's own language. */
+  language: string | null;
+}
+
+export interface DocumentSummarizeRequest extends SummarizeRequestBase {
+  kind: "document";
+  document: DocumentMetadata;
+  text: string;
+}
+
+export type SummarizeRequest = VideoSummarizeRequest | DocumentSummarizeRequest;
+
+/**
+ * "auto" only looks for local models. The others are chosen explicitly:
+ * subscription CLIs (claude, codex, gemini) and API keys send text to a cloud service.
+ */
+export type LlmProvider = "auto" | "ollama" | "openai" | "anthropic" | "claude-cli" | "codex-cli" | "gemini-cli";
+export type LlmLocation = "local" | "subscription" | "api";
 export type WhisperBackend = "auto" | "whisper-cpp" | "openai-whisper" | "mlx-whisper" | "endpoint";
 
 export interface CompanionConfig {
@@ -73,6 +119,7 @@ export interface CompanionConfig {
     baseUrl: string;
     model: string;
     ggufPath: string;
+    /** 0 means automatic: small chunks for local models, large ones for cloud models. */
     contextChars: number;
   };
   whisper: {
@@ -91,6 +138,7 @@ export interface ToolStatus {
 export interface LlmStatus {
   available: boolean;
   provider: Exclude<LlmProvider, "auto"> | null;
+  location: LlmLocation;
   baseUrl: string | null;
   models: string[];
   detail: string;
@@ -107,8 +155,10 @@ export interface CompanionStatus {
 
 export interface LibraryEntry {
   path: string;
-  videoId: string;
+  kind: SourceKind;
+  videoId: string | null;
   title: string;
+  /** Channel for videos, site for pages and PDFs. */
   channel: string;
   url: string;
   created: string;

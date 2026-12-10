@@ -345,6 +345,11 @@ a {
   color: var(--danger);
 }
 
+.notice[data-tone="warn"] {
+  border-left-color: var(--danger);
+  color: var(--ink);
+}
+
 .notice[data-tone="ok"] {
   border-left-color: var(--accent);
   color: var(--ink);

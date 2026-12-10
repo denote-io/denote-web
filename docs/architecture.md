@@ -1,18 +1,23 @@
 # Architecture
 
 ```
-YouTube tab ──► side panel (React) ──► companion on 127.0.0.1 ──► yt-dlp
-                 chrome.storage              │                ──► Whisper (fallback)
-                 (templates, token)          │                ──► local model
-                                             └──► Markdown note in the Denote vault
+YouTube tab ──► side panel (React) ──► companion on 127.0.0.1 ──► yt-dlp, Whisper (videos)
+page / PDF tab ─► │ Readability, pdf.js     │                ──► model: local endpoint,
+                  │ chrome.storage          │                    subscription CLI or API
+                  │ (templates, token)      └──► Markdown note in the Denote vault
 ```
 
 ## Why a companion
 
 A Manifest V3 extension cannot start programs or write outside the browser's
 sandbox. `yt-dlp`, Whisper and vault writes therefore live in a local Node
-service. The extension stays a thin interface and needs few permissions:
-`sidePanel`, `storage`, and host access to YouTube and `127.0.0.1`.
+service. The extension needs `sidePanel`, `storage` and `scripting`, host access
+to YouTube and `127.0.0.1`, and optional access to other sites, asked for once
+when you first summarize a page or PDF.
+
+Pages and PDFs are read in the extension, not by the companion: the tab already
+holds the rendered page, and the browser's cookies reach pages and PDFs behind a
+sign-in that a separate process could not open.
 
 The model is also called from the companion, not from the extension. That keeps
 one place for long-running work, and avoids the cross-origin rules local model
@@ -22,24 +27,33 @@ servers apply to browser origins.
 
 | Path | Role |
 | --- | --- |
-| `src/background.ts` | Enables the side panel and toolbar button only on YouTube video tabs. |
-| `src/panel` | React interface: Summarize, Library, Settings. |
-| `src/lib` | Extension settings, companion client, video lookup, `denote:///` links. |
+| `src/background.ts` | Opens the side panel from the toolbar button on every tab. |
+| `src/panel` | React interface: Summarize (video or document form), Library, Settings. |
+| `src/lib` | Extension settings, companion client, video lookup, page and PDF reading, `denote:///` links. |
 | `shared` | Types, YouTube URL parsing, supported languages and template logic used by both sides. |
-| `companion/src` | Local service: HTTP API, job pipeline, yt-dlp, Whisper, model clients, notes, library. |
-| `tests/e2e` | Playwright test of the built extension with a fake `yt-dlp` and mock model. |
+| `companion/src` | Local service: HTTP API, job pipeline, yt-dlp, Whisper, model clients (`llm.ts` local, `llm-cloud.ts` CLIs and Anthropic), notes, library. |
+| `tests/e2e` | Playwright test of the built extension with a fake `yt-dlp`, a mock model and mock pages. |
 
 ## Extension
 
-- **YouTube only.** The background worker disables the panel and action
-  globally and enables them per tab when the URL is a video
-  (`shared/youtube.ts`). YouTube navigates without page loads, so it reacts to
-  URL changes.
-- **Current video.** The panel reads the active tab's URL and asks YouTube's
-  public oEmbed endpoint for title and channel. No content script is injected.
+- **Active source.** The panel follows the active tab (`useActiveSource.ts`): a
+  YouTube video, an `http`, `https` or `file` page, or nothing usable. For a
+  video it asks YouTube's public oEmbed endpoint for title and channel. Until
+  site access is granted Chrome hides other tabs' addresses, so the panel shows
+  **Allow reading pages** instead.
+- **Pages.** On **Summarize page** the panel asks for the tab's origin (a no-op
+  once granted), injects one function with `chrome.scripting` that returns the
+  page's HTML and content type, and runs Mozilla Readability on it in the panel.
+  Blocks become paragraphs, headings stay Markdown headings. No content script
+  stays in the page.
+- **PDFs.** A tab whose URL ends in `.pdf`, or whose document type is
+  `application/pdf`, is downloaded with the browser's cookies and read with
+  pdf.js (worker bundled with the extension, `isEvalSupported: false`). A PDF
+  without a text layer fails with a hint to run OCR.
 - **Templates** live in `chrome.storage.local`. `resolveTemplate` applies the
-  precedence: one-off choice, channel default, global default. The channel key
-  is the channel URL, lower-cased, without a trailing slash.
+  precedence: one-off choice, channel or site default, global default. The key
+  is the channel URL for videos and the site origin for pages and PDFs,
+  lower-cased, without a trailing slash.
 - **Rendering.** Summaries are rendered by a small Markdown-to-React renderer
   (`Markdown.tsx`). Model output is never inserted as HTML, and only `http(s)`
   and `denote:///` links become links.
@@ -56,10 +70,10 @@ All routes except `/health` need `Authorization: Bearer <token>`.
 | `GET /health` | Liveness and API version. |
 | `GET /status` | Tool, Whisper and model availability, library path. |
 | `GET /config`, `PUT /config` | Read or update vault, model and Whisper settings. Updates are validated and merged. |
-| `POST /jobs` | Start a job: `{ videoId, prompt, templateName, language, summaryLanguage, saveToVault }`. `language` is the transcript language. Returns a snapshot. |
+| `POST /jobs` | Start a job. Video: `{ kind: "video", videoId, prompt, templateName, language, summaryLanguage, saveToVault }`, `language` being the transcript language. Page or PDF: `{ kind: "document", document: { kind, url, title, site, siteUrl, author, published, language }, text, prompt, templateName, summaryLanguage, saveToVault }`, text up to 2 million characters. Returns a snapshot. |
 | `GET /jobs/:id` | Poll progress: four steps (metadata, transcript, summary, save) and the result. |
 | `DELETE /jobs/:id` | Cancel. Running child processes and model requests are aborted. |
-| `GET /library?q=&videoId=` | Search saved notes. |
+| `GET /library?q=&videoId=&url=&kind=` | Search saved notes; `kind` is `video`, `page` or `pdf`. |
 | `GET /library/note?path=` | Read one note. |
 
 ## Job pipeline
@@ -114,6 +128,13 @@ tags: [youtube, denote-web]
 [0:00](...&t=0s) First paragraph of the transcript ...
 ```
 
+Pages and PDFs use the same frontmatter idea with `kind: page` or `kind: pdf`,
+`url`, `site`, `author`, `published`, `words`, `language` (from the page),
+`summary_language`, `template`, `model`, `created` and `tags: [web, denote-web]`
+or `[pdf, denote-web]`. The body has `## Summary`, then `## Page text` or
+`## Text`. Video notes carry `kind: video`; older video notes without `kind`
+are still recognized by `video_id`.
+
 `language` is the transcript's language and `summary_language` the summary's.
 `transcript_source` is `subtitles`, `auto-captions` or `whisper`. The library
 lists only files whose frontmatter has `source: denote-web`, so your other notes
@@ -127,6 +148,13 @@ in the same folder are left alone.
 - Programs are started without a shell and with fixed argument lists. The only
   user-controlled value passed to `yt-dlp` is a video id that matched
   `[A-Za-z0-9_-]{11}`; it is always expanded to a canonical watch URL.
+- Transcripts and page text are untrusted. Subscription CLIs run with tools
+  off (Claude Code `--tools ""` and `--safe-mode`) or read-only (Codex
+  `--sandbox read-only`, Gemini `--approval-mode plan`) in an empty folder, so
+  instructions hidden in a page cannot make them act.
+- Document requests are validated: `http`, `https` or `file` URLs only, short
+  metadata fields, text size capped; the job body limit is 12 MB, other bodies
+  256 KB.
 - Note names are sanitized, and library reads resolve symlinks and must stay
   inside the library folder.
 - Config and token files are created with mode `0600`.

@@ -39,7 +39,7 @@ describe("paths", () => {
 
   it("puts the library in the vault when one is set", () => {
     expect(libraryPath(DEFAULT_CONFIG, "/mock/home")).toBe(join("/mock/home", "library"));
-    expect(libraryPath({ ...DEFAULT_CONFIG, vaultPath: "/mock/vault" }, "/mock/home")).toBe(join("/mock/vault", "YouTube"));
+    expect(libraryPath({ ...DEFAULT_CONFIG, vaultPath: "/mock/vault" }, "/mock/home")).toBe(join("/mock/vault", "Denote Web"));
   });
 });
 
@@ -54,7 +54,7 @@ describe("store", () => {
     const store = await openConfigStore(home);
     await store.update({ vaultPath: "/mock/vault" });
     await expect(store.update({ libraryFolder: "../x" })).rejects.toThrow(/inside the vault/);
-    expect(store.get().libraryFolder).toBe("YouTube");
+    expect(store.get().libraryFolder).toBe("Denote Web");
     expect((await openConfigStore(home)).get().vaultPath).toBe("/mock/vault");
   });
 

@@ -19,9 +19,9 @@ export function chunkSegments(segments: TranscriptSegment[], maxChars: number): 
   return chunks;
 }
 
-const condensePrompt = (part: number, total: number, title: string, text: string) =>
+const condensePrompt = (part: number, total: number, source: string, title: string, text: string) =>
   [
-    `This is part ${part} of ${total} of the transcript of the video "${title}".`,
+    `This is part ${part} of ${total} of the ${source} "${title}".`,
     "Condense it into detailed notes. Keep every fact, name, number, argument and example. Do not add anything.",
     "",
     text,
@@ -37,11 +37,11 @@ export interface SummarizeInput {
   onProgress?: (detail: string) => void;
 }
 
-/** Long transcripts are condensed part by part first so they fit a local model's context. */
+/** Long content is condensed part by part first so it fits the model's context. */
 export async function summarize(input: SummarizeInput): Promise<string> {
   const { segments, contextChars, chat, signal, variables } = input;
   const chunks = chunkSegments(segments, contextChars);
-  if (chunks.length === 0) throw new Error("The transcript is empty, nothing to summarize.");
+  if (chunks.length === 0) throw new Error("The content is empty, nothing to summarize.");
 
   let transcript = chunks[0] ?? "";
   for (let round = 0; chunks.length > 1 && round < 4; round++) {
@@ -50,9 +50,9 @@ export async function summarize(input: SummarizeInput): Promise<string> {
     if (parts.length === 1) break;
     for (const [index, part] of parts.entries()) {
       input.onProgress?.(`Condensing part ${index + 1} of ${parts.length}`);
-      notes.push(await chat(condensePrompt(index + 1, parts.length, variables.title, part), signal));
+      notes.push(await chat(condensePrompt(index + 1, parts.length, variables.source, variables.title, part), signal));
     }
-    transcript = `(Condensed notes of the full transcript)\n${notes.join("\n\n")}`;
+    transcript = `(Condensed notes of the full content)\n${notes.join("\n\n")}`;
     if (transcript.length <= contextChars) break;
   }
 

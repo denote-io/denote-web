@@ -10,7 +10,7 @@ import {
 import { homeDir, libraryPath, loadOrCreateToken, openConfigStore } from "./config.ts";
 import { findExecutable, run } from "./exec.ts";
 import { JobManager } from "./jobs.ts";
-import { chooseModel, createChat, detectLlm, stopLlamaServer } from "./llm.ts";
+import { chooseModel, contextChars, createChat, detectLlm, modelLabel, stopLlamaServer } from "./llm.ts";
 import { createCompanionServer } from "./server.ts";
 import { resolveWhisper, transcribe, whisperStatus } from "./whisper.ts";
 import { createYtDlp } from "./ytdlp.ts";
@@ -19,7 +19,7 @@ const USAGE = `denote-web companion
 
 Usage:
   npm run companion [-- --port <port>]   Start the local service (default port ${COMPANION_DEFAULT_PORT})
-  npm run doctor                         Check yt-dlp, ffmpeg, Whisper and the local model
+  npm run doctor                         Check yt-dlp, ffmpeg, Whisper and the model
   npm run companion -- token             Print the pairing token
 `;
 
@@ -87,7 +87,7 @@ async function main(args: string[]): Promise<number> {
     const rows: ToolStatus[] = [
       ...report.tools,
       report.whisper,
-      { name: "local model", available: report.llm.available, detail: report.llm.detail },
+      { name: report.llm.location === "local" ? "local model" : "model", available: report.llm.available, detail: report.llm.detail },
     ];
     for (const row of rows) console.log(`${row.available ? "ok  " : "MISS"} ${row.name.padEnd(12)} ${row.detail}`);
     console.log(`     library      ${report.libraryPath}`);
@@ -117,7 +117,11 @@ async function main(args: string[]): Promise<number> {
       const llm = await detectLlm(config, { startGguf: true });
       if (!llm.available) throw new Error(llm.detail);
       const model = chooseModel(llm, config.model);
-      return { chat: createChat(llm, model), model };
+      return {
+        chat: createChat(llm, model),
+        model: modelLabel(llm, model),
+        contextChars: contextChars(llm, config.contextChars),
+      };
     },
   });
 
