@@ -89,7 +89,7 @@ interface PdfTextItem {
 }
 
 export interface PdfLib {
-  getDocument(source: { data: Uint8Array; isEvalSupported: boolean; disableFontFace: boolean }): {
+  getDocument(source: { data: Uint8Array; isEvalSupported: boolean; disableFontFace: boolean; verbosity: number }): {
     promise: Promise<{
       numPages: number;
       getPage(number: number): Promise<{ getTextContent(): Promise<{ items: PdfTextItem[] }> }>;
@@ -113,7 +113,8 @@ function fileTitle(url: string): string {
 /** Blank lines split paragraphs, every page starts a new one, and words hyphenated across lines are joined. */
 export async function readPdf(data: Uint8Array, url: string, lib?: PdfLib): Promise<ReadDocument> {
   const pdfjs = lib ?? (await loadPdfLib());
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, disableFontFace: true });
+  // Text extraction needs no font files; verbosity 0 keeps pdf.js from warning that they are missing.
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, disableFontFace: true, verbosity: 0 });
   try {
     const pdf = await task.promise;
     const pages: string[] = [];
