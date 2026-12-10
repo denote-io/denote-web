@@ -1,0 +1,97 @@
+export interface SummaryTemplate {
+  id: string;
+  name: string;
+  prompt: string;
+}
+
+export interface TemplateSettings {
+  templates: SummaryTemplate[];
+  globalTemplateId: string;
+  /** Channel URL (as shown by YouTube) to template id. */
+  channelTemplates: Record<string, string>;
+}
+
+export interface TemplateVariables {
+  title: string;
+  channel: string;
+  url: string;
+  language: string;
+  transcript: string;
+}
+
+export const TRANSCRIPT_PLACEHOLDER = "{{transcript}}";
+
+export const DEFAULT_TEMPLATES: SummaryTemplate[] = [
+  {
+    id: "key-points",
+    name: "Key points",
+    prompt: [
+      'Summarize the YouTube video "{{title}}" by {{channel}} from its transcript.',
+      "Write Markdown in {{language}} with exactly these sections:",
+      "## TL;DR (2 sentences)",
+      "## Key points (5 to 8 bullets, most important first)",
+      "## Insights (non-obvious ideas, claims worth checking)",
+      "## Takeaways (what to do or remember)",
+      "Use only what the transcript says. Do not invent facts.",
+      "",
+      "Transcript:",
+      "{{transcript}}",
+    ].join("\n"),
+  },
+  {
+    id: "study-notes",
+    name: "Study notes",
+    prompt: [
+      'Turn the transcript of "{{title}}" by {{channel}} into study notes in {{language}}.',
+      "Write Markdown with: ## Overview, ## Concepts (term: explanation), ## Step by step, ## Questions to review.",
+      "Stay faithful to the transcript.",
+      "",
+      "Transcript:",
+      "{{transcript}}",
+    ].join("\n"),
+  },
+  {
+    id: "brief",
+    name: "One paragraph",
+    prompt: [
+      'In {{language}}, summarize "{{title}}" by {{channel}} in one paragraph of at most 120 words, then list 3 takeaways as bullets.',
+      "",
+      "Transcript:",
+      "{{transcript}}",
+    ].join("\n"),
+  },
+];
+
+export const DEFAULT_TEMPLATE_SETTINGS: TemplateSettings = {
+  templates: DEFAULT_TEMPLATES,
+  globalTemplateId: "key-points",
+  channelTemplates: {},
+};
+
+export function normalizeChannelKey(channelUrl: string): string {
+  return channelUrl.trim().replace(/\/+$/, "").toLowerCase();
+}
+
+/** Precedence: one-off override, then the channel default, then the global default. */
+export function resolveTemplate(
+  settings: TemplateSettings,
+  channelUrl: string | null,
+  overrideId?: string | null,
+): SummaryTemplate {
+  const byId = (id: string | null | undefined) =>
+    id ? settings.templates.find((template) => template.id === id) : undefined;
+  const channelId = channelUrl ? settings.channelTemplates[normalizeChannelKey(channelUrl)] : undefined;
+  const resolved =
+    byId(overrideId) ?? byId(channelId) ?? byId(settings.globalTemplateId) ?? settings.templates[0];
+  if (!resolved) throw new Error("No summary template is configured.");
+  return resolved;
+}
+
+export function renderTemplate(prompt: string, variables: TemplateVariables): string {
+  const body = prompt.includes(TRANSCRIPT_PLACEHOLDER)
+    ? prompt
+    : `${prompt}\n\nTranscript:\n${TRANSCRIPT_PLACEHOLDER}`;
+  return body.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
+    Object.hasOwn(variables, key) ? variables[key as keyof TemplateVariables] : match,
+  );
+}

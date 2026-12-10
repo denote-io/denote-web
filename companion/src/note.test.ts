@@ -1,0 +1,63 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mockResult } from "./fixtures.ts";
+import { buildNote, noteRelativePath, parseFrontmatter, safeName, writeNote } from "./note.ts";
+
+describe("safeName", () => {
+  it("removes path and Markdown-hostile characters", () => {
+    expect(safeName('a/b\\c:d*e?"f<g>h|i#j[k]', "x")).toBe("a b c d e f g h i j k");
+    expect(safeName("../..", "fallback")).toBe("fallback");
+    expect(safeName("  trailing dots... ", "x")).toBe("trailing dots");
+    expect(safeName("x".repeat(300), "x")).toHaveLength(100);
+  });
+});
+
+describe("buildNote", () => {
+  const note = buildNote(mockResult(), new Date("2026-03-04T05:06:07Z"));
+
+  it("writes frontmatter that round-trips", () => {
+    expect(parseFrontmatter(note).fields).toMatchObject({
+      title: 'Mock: "quoted" title / part 1',
+      source: "denote-web",
+      video_id: "abcDEF12345",
+      channel: "Mock Channel",
+      published: "2026-01-02",
+      duration: "2:05",
+      transcript_source: "subtitles",
+      template: "Key points",
+      model: "mock-llama",
+      created: "2026-03-04T05:06:07.000Z",
+      tags: "[youtube, denote-web]",
+    });
+  });
+
+  it("has a summary and a timestamped transcript", () => {
+    const { body } = parseFrontmatter(note);
+    expect(body).toContain("## Summary\n\n### TL;DR\nA mock summary.");
+    expect(body).toContain("[0:00](https://www.youtube.com/watch?v=abcDEF12345) first line second line");
+    expect(body).toContain("[1:10](https://www.youtube.com/watch?v=abcDEF12345&t=70s) later line about gardening");
+  });
+
+  it("places the note under the channel folder", () => {
+    expect(noteRelativePath(mockResult())).toBe(join("Mock Channel", "Mock quoted title part 1 [abcDEF12345].md"));
+  });
+});
+
+describe("writeNote", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "denote-web-test-"));
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it("creates folders and never overwrites an existing note", async () => {
+    const first = await writeNote(dir, join("Channel", "Note [id].md"), "one");
+    const second = await writeNote(dir, join("Channel", "Note [id].md"), "two");
+    expect(first).toBe(join(dir, "Channel", "Note [id].md"));
+    expect(second).toBe(join(dir, "Channel", "Note [id] (2).md"));
+    expect(await readFile(first, "utf8")).toBe("one");
+    expect(await readFile(second, "utf8")).toBe("two");
+  });
+});

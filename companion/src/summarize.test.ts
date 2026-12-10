@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { chunkSegments, summarize } from "./summarize.ts";
+
+const variables = { title: "Mock video", channel: "Mock Channel", url: "https://example.test", language: "en" };
+
+describe("chunkSegments", () => {
+  it("packs lines up to the limit and splits oversized lines", () => {
+    const segments = ["aaaa", "bbbb", "cccccccccccc"].map((text, start) => ({ start, text }));
+    expect(chunkSegments(segments, 10)).toEqual(["aaaa bbbb", "cccccccccc", "cc"]);
+    expect(chunkSegments([], 10)).toEqual([]);
+  });
+});
+
+describe("summarize", () => {
+  it("sends a short transcript in one request", async () => {
+    const prompts: string[] = [];
+    const summary = await summarize({
+      prompt: "Summarize {{title}} in {{language}}: {{transcript}}",
+      variables,
+      segments: [{ start: 0, text: "short transcript" }],
+      contextChars: 1000,
+      chat: async (prompt) => {
+        prompts.push(prompt);
+        return "done";
+      },
+    });
+    expect(summary).toBe("done");
+    expect(prompts).toEqual(["Summarize Mock video in en: short transcript"]);
+  });
+
+  it("condenses a long transcript in parts before the final request", async () => {
+    const prompts: string[] = [];
+    const progress: string[] = [];
+    const segments = Array.from({ length: 6 }, (_, start) => ({ start, text: `line${start} ${"x".repeat(40)}` }));
+    await summarize({
+      prompt: "FINAL {{transcript}}",
+      variables,
+      segments,
+      contextChars: 100,
+      chat: async (prompt) => {
+        prompts.push(prompt);
+        return prompt.startsWith("FINAL") ? "summary" : `notes ${prompts.length}`;
+      },
+      onProgress: (detail) => progress.push(detail),
+    });
+    const final = prompts.at(-1) ?? "";
+    expect(prompts.length).toBeGreaterThan(2);
+    expect(prompts[0]).toMatch(/^This is part 1 of \d+ of the transcript of the video "Mock video"/);
+    expect(final).toMatch(/^FINAL \(Condensed notes of the full transcript\)\nnotes 1/);
+    expect(final).not.toContain("xxxx");
+    expect(progress.at(-1)).toBe("Writing the summary");
+  });
+
+  it("refuses an empty transcript", async () => {
+    await expect(
+      summarize({ prompt: "x", variables, segments: [], contextChars: 100, chat: async () => "never" }),
+    ).rejects.toThrow(/empty/);
+  });
+});
