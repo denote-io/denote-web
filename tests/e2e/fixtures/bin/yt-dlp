@@ -1,0 +1,20 @@
+#!/bin/sh
+# Test double for yt-dlp: serves fixture data, never touches the network.
+fixtures="$(dirname "$0")/.."
+mode="info"
+out=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "--output" ] && out="$arg"
+  case "$arg" in
+    --version) echo "mock-yt-dlp"; exit 0 ;;
+    --write-subs | --write-auto-subs) mode="subs" ;;
+    --extract-audio) mode="audio" ;;
+  esac
+  prev="$arg"
+done
+case "$mode" in
+  info) cat "$fixtures/video.json" ;;
+  subs) cp "$fixtures/subs.vtt" "$(dirname "$out")/subs.en.vtt" ;;
+  audio) echo "mock yt-dlp has no audio" >&2; exit 1 ;;
+esac

@@ -1,2 +1,191 @@
 # denote-web
-A Google Chrome extension to get YouTube video custom summaries, easily integrated with Denote
+
+A Google Chrome extension that summarizes the YouTube video, web page or PDF
+you are looking at and saves the summary as Markdown in your
+[Denote](https://github.com/denote-io/denote) vault.
+
+By default everything runs on your computer: subtitles come from `yt-dlp`,
+missing subtitles are transcribed by a local Whisper, and the summary is written
+by a local model (Ollama, llama.cpp, LM Studio, or a `.gguf` file you already
+have). If you prefer, the summary can come from your Claude, ChatGPT or Gemini
+subscription through its official CLI, or from the Anthropic API.
+
+## How it works
+
+| Source | Read by | Then |
+| --- | --- | --- |
+| YouTube video | `yt-dlp` downloads subtitles (human first, then auto captions); Whisper transcribes when there are none. | The model fills your template with the transcript. |
+| Web page | The extension reads the open tab in reader mode (Mozilla Readability), so menus, ads and footers are dropped. | Same, with the page text. |
+| PDF | The extension downloads the PDF the tab shows and extracts its text with pdf.js. | Same, with the PDF text. |
+
+Each summary becomes one note in the vault, searchable from the extension and
+from Denote:
+
+| Source | Note |
+| --- | --- |
+| Video | `<vault>/<folder>/YouTube/<channel>/<title> [<video id>].md`, summary and timestamped transcript |
+| Page | `<vault>/<folder>/Web/<site>/<title>.md`, summary and page text |
+| PDF | `<vault>/<folder>/PDF/<site>/<title>.md`, summary and PDF text |
+
+`<folder>` is **Folder inside the vault** in Settings (default `Denote Web`).
+
+The project has two parts:
+
+- **The extension** (side panel): the interface. The toolbar button opens it on
+  any tab, and it shows the form that fits the tab: video, page or PDF.
+- **The companion** (`npm run companion`): a small local service bound to
+  `127.0.0.1`. A browser extension cannot run `yt-dlp`, Whisper or a model CLI,
+  or write to your vault, so the companion does that work. It accepts requests
+  only from the extension, and only with the pairing token.
+
+## Requirements
+
+- Google Chrome 120 or newer
+- Node.js 24.15 or newer (26 recommended, see `.node-version`)
+- One model, any of:
+  - local: [Ollama](https://ollama.com), a llama.cpp `llama-server`, LM Studio,
+    or a `.gguf` file plus `llama-server`
+  - subscription: [Claude Code](https://code.claude.com) (Claude Pro or Max),
+    [Codex CLI](https://github.com/openai/codex) (ChatGPT Plus or Pro) or
+    [Gemini CLI](https://github.com/google-gemini/gemini-cli), installed and
+    signed in once in a terminal
+  - API: Anthropic (`ant auth login` or `ANTHROPIC_API_KEY`), or any
+    OpenAI-compatible API with `OPENAI_API_KEY`
+- For videos: [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); for videos without
+  subtitles, `ffmpeg` and one Whisper backend (whisper.cpp, mlx-whisper,
+  openai-whisper, or an OpenAI-compatible transcription endpoint)
+
+## Quick start
+
+```bash
+npm ci
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm run companion
+```
+
+1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
+   unpacked** and select the `dist` folder.
+2. Click the extension button on any tab. The side panel opens.
+3. In **Settings**, paste the pairing token printed by the companion and choose
+   **Save and connect**.
+4. Still in **Settings**, set **Vault folder** to the folder you open in Denote,
+   and pick the model **Provider**.
+5. Open a video, page or PDF. In **Summarize**, pick a template and press
+   **Summarize video**, **Summarize page** or **Summarize PDF**.
+
+Pages and PDFs need permission to read sites. The panel asks once with **Allow
+reading pages**; Denote still reads a tab only when you press Summarize. For
+PDFs on your disk, also turn on **Allow access to file URLs** for Denote Web in
+`chrome://extensions`.
+
+Check what the companion found on your machine at any time:
+
+```bash
+npm run doctor
+```
+
+More detail, including model and Whisper setup: [docs/setup.md](docs/setup.md).
+
+## Models
+
+| Provider | Where the text goes | Cost |
+| --- | --- | --- |
+| Auto-detect, Ollama, OpenAI-compatible endpoint on `127.0.0.1` | Nowhere, it stays on this computer | Free |
+| Claude Code CLI, Codex CLI, Gemini CLI | The provider, through its official CLI signed in with your account | Your subscription's usage limits |
+| Anthropic API | Anthropic | Per token |
+| OpenAI-compatible endpoint on another host | That service | Per its pricing |
+
+**Auto-detect** only looks for local models; a cloud model is used only when you
+pick it. The subscription CLIs run headless in an empty temporary folder with
+their tools off (Claude Code) or read-only (Codex, Gemini), because a page or
+transcript is untrusted text. For the Claude CLI the companion removes
+`ANTHROPIC_API_KEY` from its environment, so it uses your subscription and not
+an API key.
+
+Why the official CLIs and not a library such as pi-ai that reuses subscription
+sign-ins: Anthropic's terms allow Claude Pro and Max sign-ins only in Claude
+Code and claude.ai, so a third-party client using them risks the account. The
+CLIs are the supported way to use a subscription from scripts, and they need no
+extra dependency.
+
+## Templates
+
+A template is the prompt sent to the model. Placeholders:
+`{{transcript}}` (transcript or page text), `{{source}}` ("YouTube video", "web
+page" or "PDF"), `{{title}}`, `{{channel}}` (channel, author or site),
+`{{language}}` (the summary language, for example "Italian"), `{{url}}`.
+
+Which template is used, in order:
+
+1. The one you pick in the panel before starting (just this time).
+2. The channel default (videos) or site default (pages and PDFs).
+3. The global default.
+
+Manage templates and defaults in **Settings**. In the panel, **Always use for
+...** sets a channel or site default in one click.
+
+## Languages
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Summary language | English, Italian, Same as the source | English |
+| Transcript language (videos) | Same as the video, English, Italian | Same as the video |
+
+Set the defaults in **Settings**, or change them in the panel for one summary.
+An Italian video or article therefore gets an English summary by default; choose
+Italian (or **Same as the ...**) to read it in Italian. The summary language
+reaches the model through the `{{language}}` placeholder, and is added
+automatically to a template that does not use it.
+
+Choosing a transcript language other than the video's own asks YouTube for its
+translated captions. When a video has no subtitles, Whisper is told the video's
+language instead of guessing it.
+
+## Library
+
+The **Library** tab searches titles, channels, sites, summaries, transcripts and
+page text of every note the extension saved, and filters by videos, pages or
+PDFs. **Open in Denote** opens the note in the desktop app through a
+`denote:///` link. Because notes are plain Markdown inside your vault, Denote's
+own search, tags (`#youtube`, `#web`, `#pdf`) and links work on them too.
+
+Notes are never overwritten: summarizing the same source again creates
+`... (2).md`, so your edits are safe.
+
+## Development
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Rebuild `dist` on change (reload the extension in Chrome). |
+| `npm run build` | Typecheck and build the extension into `dist`. |
+| `npm test` | Unit and integration tests (Vitest). |
+| `npm run test:e2e` | Builds, then loads the extension in Playwright's Chromium against the real companion, a fake `yt-dlp`, a mock model and mock pages. Run `npx playwright install chromium` once first. |
+| `npm run companion` | Start the companion. `-- --port <n>` changes the port. |
+| `npm run doctor` | Report which tools and which model are available. |
+| `npm run icons` | Regenerate the PNG icons. |
+
+Stack: TypeScript, React 19, Vite 8, Vitest, Playwright, Mozilla Readability,
+pdf.js. The companion is TypeScript run directly by Node; its only dependency
+is the Anthropic SDK, used for the Anthropic API provider.
+
+Design and security notes: [docs/architecture.md](docs/architecture.md).
+
+## Privacy
+
+- The companion listens on `127.0.0.1` only and requires the pairing token.
+- Requests from web pages are refused (Origin and Host checks).
+- With a local model, transcripts, page text and summaries stay on this
+  computer. With a subscription CLI or an API, they go to that provider; the
+  settings say so next to the provider.
+- `yt-dlp` contacts YouTube to read the video, as your browser does. PDFs are
+  downloaded by the extension with your browser's cookies, like opening them.
+
+## License
+
+[MIT](LICENSE)

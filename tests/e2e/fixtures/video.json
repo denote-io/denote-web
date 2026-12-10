@@ -1,0 +1,11 @@
+{
+  "id": "mockVID0001",
+  "title": "Mock video about sourdough",
+  "channel": "Mock Channel",
+  "uploader_url": "https://www.youtube.com/@mockchannel",
+  "duration": 95,
+  "upload_date": "20260102",
+  "language": "en",
+  "subtitles": { "en": [{ "ext": "vtt" }] },
+  "automatic_captions": {}
+}
