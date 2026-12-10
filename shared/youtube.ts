@@ -1,5 +1,16 @@
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const YOUTUBE_HOSTS = new Set(["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com"]);
+const YOUTUBE_HOSTS = new Set(["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]);
+
+/** True for any page on YouTube, video or not. The panel keeps those in video mode. */
+export function isYouTubeUrl(rawUrl: string | undefined | null): boolean {
+  if (!rawUrl) return false;
+  try {
+    const url = new URL(rawUrl);
+    return (url.protocol === "https:" || url.protocol === "http:") && YOUTUBE_HOSTS.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export function isVideoId(value: string): boolean {
   return VIDEO_ID.test(value);
@@ -22,7 +33,9 @@ export function extractVideoId(rawUrl: string | undefined | null): string | null
   if (url.protocol !== "https:" || !YOUTUBE_HOSTS.has(url.hostname)) return null;
 
   let candidate: string | null = null;
-  if (url.pathname === "/watch") {
+  if (url.hostname === "youtu.be") {
+    candidate = /^\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? null;
+  } else if (url.pathname === "/watch") {
     candidate = url.searchParams.get("v");
   } else {
     const match = /^\/(?:shorts|live|embed)\/([^/]+)\/?$/.exec(url.pathname);

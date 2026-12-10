@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { extractVideoId } from "../../shared/youtube.ts";
+import { extractVideoId, isYouTubeUrl } from "../../shared/youtube.ts";
 import { looksLikePdf } from "../lib/document.ts";
 import { describeVideo, type PageVideo } from "../lib/video.ts";
 
 export type ActiveSource =
   | { kind: "video"; video: PageVideo }
   | { kind: "document"; tabId: number; url: string; title: string; pdf: boolean }
+  /** A YouTube page without a video (home, channel, search): stays in video mode. */
+  | { kind: "youtube" }
   /** Chrome hides the address of tabs the extension may not read yet. */
   | { kind: "hidden" }
   | { kind: "none" };
@@ -19,7 +21,7 @@ interface TabInfo {
 function classify(tab: TabInfo | undefined): ActiveSource {
   if (!tab || tab.id === undefined) return { kind: "none" };
   if (!tab.url) return { kind: "hidden" };
-  if (extractVideoId(tab.url)) return { kind: "none" };
+  if (isYouTubeUrl(tab.url)) return { kind: "youtube" };
   let url: URL;
   try {
     url = new URL(tab.url);
@@ -78,6 +80,6 @@ export function useActiveSource(): ActiveSource {
     };
   }, [videoId]);
 
-  if (videoId) return video ? { kind: "video", video } : { kind: "none" };
+  if (videoId) return video ? { kind: "video", video } : { kind: "youtube" };
   return classify(tab);
 }

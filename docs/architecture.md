@@ -37,7 +37,9 @@ servers apply to browser origins.
 ## Extension
 
 - **Active source.** The panel follows the active tab (`useActiveSource.ts`): a
-  YouTube video, an `http`, `https` or `file` page, or nothing usable. For a
+  YouTube video, an `http`, `https` or `file` page, or nothing usable. Any
+  YouTube page stays in video mode: one without a video asks for one instead of
+  offering a page summary. For a
   video it asks YouTube's public oEmbed endpoint for title and channel. Until
   site access is granted Chrome hides other tabs' addresses, so the panel shows
   **Allow reading pages** instead.

@@ -34,6 +34,14 @@ export function Summarize({
       </div>
     );
   }
+  if (source.kind === "youtube") {
+    return (
+      <div className="empty">
+        <p className="empty-title">Open a video</p>
+        <p>On YouTube the panel summarizes videos. Pick one to start; your saved notes are in the Library tab.</p>
+      </div>
+    );
+  }
   if (source.kind === "hidden") {
     return (
       <div className="empty">

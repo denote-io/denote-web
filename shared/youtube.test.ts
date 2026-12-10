@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractVideoId, formatTimestamp, watchUrl } from "./youtube.ts";
+import { extractVideoId, formatTimestamp, isYouTubeUrl, watchUrl } from "./youtube.ts";
 
 describe("extractVideoId", () => {
   it.each([
@@ -8,6 +8,7 @@ describe("extractVideoId", () => {
     ["https://m.youtube.com/watch?v=abcDEF12345", "abcDEF12345"],
     ["https://www.youtube.com/shorts/abcDEF12345", "abcDEF12345"],
     ["https://www.youtube.com/live/abcDEF12345/", "abcDEF12345"],
+    ["https://youtu.be/abcDEF12345?t=42", "abcDEF12345"],
   ])("reads the id from %s", (url, id) => {
     expect(extractVideoId(url)).toBe(id);
   });
@@ -26,6 +27,17 @@ describe("extractVideoId", () => {
   ])("rejects %s", (url) => {
     expect(extractVideoId(url)).toBeNull();
   });
+});
+
+describe("isYouTubeUrl", () => {
+  it.each(["https://www.youtube.com/", "https://www.youtube.com/@mockchannel", "http://m.youtube.com/results?search_query=x", "https://youtu.be/abcDEF12345"])(
+    "accepts %s",
+    (url) => expect(isYouTubeUrl(url)).toBe(true),
+  );
+  it.each(["https://youtube.com.example.test/", "https://example.test/youtube.com", "file:///youtube.com", "not a url", undefined])(
+    "rejects %s",
+    (url) => expect(isYouTubeUrl(url)).toBe(false),
+  );
 });
 
 describe("formatting", () => {

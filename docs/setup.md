@@ -141,7 +141,8 @@ With no vault set, notes are kept in `<config location>/library`.
 | --- | --- |
 | "Companion offline" | Start `npm run companion`. Check the port in Settings. |
 | "Missing or wrong pairing token" | Paste the token again (`npm run companion -- token`). |
-| The panel says "Open a video, page or PDF" | The tab is a browser page (`chrome://`, the Web Store) or a YouTube page that is not a video. |
+| The panel says "Open a video, page or PDF" | The tab is a browser page (`chrome://`, the Web Store). |
+| The panel says "Open a video" | YouTube pages always use video mode; open a video (`/watch`, `/shorts`, `/live`, `youtu.be`). |
 | "Allow Denote to read pages" | Chrome hides other sites' addresses until you allow it. Press **Allow reading pages**. |
 | A local PDF fails to open | Turn on **Allow access to file URLs** for Denote Web in `chrome://extensions`. |
 | "This PDF has no text layer" | The PDF is a scan. Run OCR on it first (for example `ocrmypdf`). |
