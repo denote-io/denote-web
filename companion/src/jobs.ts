@@ -13,6 +13,7 @@ import type {
   TranscriptSegment,
   TranscriptSource,
 } from "../../shared/types.ts";
+import { languageName } from "../../shared/languages.ts";
 import { isVideoId } from "../../shared/youtube.ts";
 import type { Chat } from "./llm.ts";
 import { buildNote, noteRelativePath, writeNote } from "./note.ts";
@@ -49,15 +50,20 @@ export function validateRequest(input: unknown): SummarizeRequest {
   if (typeof raw.prompt !== "string" || !raw.prompt.trim() || raw.prompt.length > MAX_PROMPT_CHARS) {
     throw new RequestError(`prompt must be a non-empty string of at most ${MAX_PROMPT_CHARS} characters.`);
   }
-  const language = typeof raw.language === "string" && raw.language.trim() ? raw.language.trim() : null;
-  if (language && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) {
-    throw new RequestError("language must be a language code such as en or pt-BR.");
-  }
+  const languageCode = (field: "language" | "summaryLanguage") => {
+    const value = raw[field];
+    const code = typeof value === "string" && value.trim() ? value.trim() : null;
+    if (code && !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(code)) {
+      throw new RequestError(`${field} must be a language code such as en or it.`);
+    }
+    return code;
+  };
   return {
     videoId: raw.videoId,
     prompt: raw.prompt,
     templateName: typeof raw.templateName === "string" ? raw.templateName.slice(0, 120) : "Custom",
-    language,
+    language: languageCode("language"),
+    summaryLanguage: languageCode("summaryLanguage"),
     saveToVault: raw.saveToVault !== false,
   };
 }
@@ -148,12 +154,14 @@ export class JobManager {
         step("transcript", "running", "No subtitles: downloading audio");
         const wav = await ytdlp.downloadAudio(request.videoId, dir, signal);
         step("transcript", "running", "Transcribing with Whisper (this can take a while)");
-        segments = await transcribeAudio(wav, request.language, dir, signal);
+        // Telling Whisper the spoken language is more reliable than letting it guess.
+        segments = await transcribeAudio(wav, request.language ?? info.video.language, dir, signal);
         transcriptSource = "whisper";
         if (segments.length === 0) throw new Error("Whisper returned an empty transcript.");
       }
       step("transcript", "done", `${transcriptSource}, ${segments.length} lines`);
 
+      const summaryLanguage = request.summaryLanguage ?? transcriptLanguage;
       step("summary", "running", `Summarizing with ${model}`);
       const summary = await summarize({
         prompt: request.prompt,
@@ -161,7 +169,7 @@ export class JobManager {
           title: info.video.title,
           channel: info.video.channel,
           url: info.video.url,
-          language: transcriptLanguage ?? "the language of the transcript",
+          language: summaryLanguage ? languageName(summaryLanguage) : "the language of the transcript",
         },
         segments,
         contextChars: config.llm.contextChars,
@@ -175,6 +183,7 @@ export class JobManager {
         video: info.video,
         transcriptSource,
         transcriptLanguage,
+        summaryLanguage,
         transcript: segments,
         summary,
         model,

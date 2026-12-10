@@ -71,7 +71,8 @@ More detail, including model and Whisper setup: [docs/setup.md](docs/setup.md).
 ## Templates
 
 A template is the prompt sent to the local model. Placeholders:
-`{{transcript}}`, `{{title}}`, `{{channel}}`, `{{language}}`, `{{url}}`.
+`{{transcript}}`, `{{title}}`, `{{channel}}`, `{{language}}` (the summary
+language, for example "Italian"), `{{url}}`.
 
 Which template is used, in order:
 
@@ -82,6 +83,23 @@ Which template is used, in order:
 Manage templates, the global default and per-channel defaults in **Settings**.
 In the panel, **Always use for this channel** sets a channel default in one
 click.
+
+## Languages
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Summary language | English, Italian, Same as the video | English |
+| Transcript language | Same as the video, English, Italian | Same as the video |
+
+Set the defaults in **Settings**, or change them in the panel for one video. An
+Italian video therefore keeps its Italian transcript and gets an English summary
+by default; choose Italian (or **Same as the video**) to read the summary in
+Italian. The summary language reaches the model through the `{{language}}`
+placeholder, and is added automatically to a template that does not use it.
+
+Choosing a transcript language other than the video's own asks YouTube for its
+translated captions. When a video has no subtitles, Whisper is told the video's
+language instead of guessing it.
 
 ## Library
 

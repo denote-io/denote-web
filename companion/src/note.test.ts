@@ -25,6 +25,8 @@ describe("buildNote", () => {
       channel: "Mock Channel",
       published: "2026-01-02",
       duration: "2:05",
+      language: "en",
+      summary_language: "en",
       transcript_source: "subtitles",
       template: "Key points",
       model: "mock-llama",

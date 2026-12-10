@@ -14,6 +14,7 @@ describe("sanitizeSettings", () => {
       token: "  mock-token  ",
       theme: "system",
       language: "it",
+      summaryLanguage: "video",
       saveToVault: false,
       templates: {
         templates: [
@@ -30,12 +31,22 @@ describe("sanitizeSettings", () => {
       token: "mock-token",
       theme: "system",
       language: "it",
+      summaryLanguage: "video",
       saveToVault: false,
       templates: {
         templates: [{ id: "one", name: "One", prompt: "{{transcript}}" }],
         globalTemplateId: "one",
         channelTemplates: { "https://www.youtube.com/@mockchannel": "one" },
       },
+    });
+  });
+
+  it("defaults to English summaries and drops unsupported languages", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ summaryLanguage: "en", language: "" });
+    expect(sanitizeSettings({ summaryLanguage: "it", language: "en" })).toMatchObject({ summaryLanguage: "it", language: "en" });
+    expect(sanitizeSettings({ summaryLanguage: "xx", language: "klingon" })).toMatchObject({
+      summaryLanguage: "en",
+      language: "",
     });
   });
 

@@ -44,12 +44,24 @@ describe("renderTemplate", () => {
   const variables = { title: "T", channel: "C", url: "U", language: "en", transcript: "words {{title}}" };
 
   it("fills placeholders once and keeps unknown ones", () => {
-    expect(renderTemplate("{{title}} by {{channel}} {{nope}}: {{transcript}}", variables)).toBe(
-      "T by C {{nope}}: words {{title}}",
+    expect(renderTemplate("{{title}} by {{channel}} in {{language}} {{nope}}: {{transcript}}", variables)).toBe(
+      "T by C in en {{nope}}: words {{title}}",
     );
   });
 
   it("appends the transcript when the template forgot it", () => {
-    expect(renderTemplate("Summarize.", variables)).toBe("Summarize.\n\nTranscript:\nwords {{title}}");
+    expect(renderTemplate("Summarize in {{language}}.", variables)).toBe(
+      "Summarize in en.\n\nTranscript:\nwords {{title}}",
+    );
+  });
+
+  it("adds the chosen language to a template that does not mention one", () => {
+    const italian = { ...variables, language: "Italian" };
+    expect(renderTemplate("Summarize.", italian)).toBe(
+      "Summarize.\nWrite your answer in Italian.\n\nTranscript:\nwords {{title}}",
+    );
+    expect(renderTemplate("Summarize:\n{{transcript}}", italian)).toBe(
+      "Summarize:\nWrite your answer in Italian.\n\nwords {{title}}",
+    );
   });
 });

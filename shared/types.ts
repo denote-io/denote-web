@@ -34,6 +34,8 @@ export interface JobResult {
   video: VideoMetadata;
   transcriptSource: TranscriptSource;
   transcriptLanguage: string | null;
+  /** Language code the summary was requested in. */
+  summaryLanguage: string | null;
   transcript: TranscriptSegment[];
   summary: string;
   model: string;
@@ -53,7 +55,10 @@ export interface SummarizeRequest {
   videoId: string;
   templateName: string;
   prompt: string;
+  /** Transcript language code, or null for the video's own language. */
   language: string | null;
+  /** Summary language code, or null to follow the transcript. */
+  summaryLanguage: string | null;
   saveToVault: boolean;
 }
 

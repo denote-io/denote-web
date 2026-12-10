@@ -161,6 +161,8 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
 
   await panel.getByLabel(/^Template/).selectOption({ label: "Study notes" });
   await expect(panel.getByText("Just this time")).toBeVisible();
+  await expect(panel.getByLabel("Summary language")).toHaveValue("en");
+  await panel.getByLabel("Summary language").selectOption({ label: "Italian" });
   await panel.getByRole("button", { name: "Summarize video" }).click();
 
   await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
@@ -176,7 +178,8 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   expect(note).toContain("transcript_source: subtitles");
   expect(note).toContain("[0:01](https://www.youtube.com/watch?v=mockVID0001&t=1s) Welcome to the mock bakery.");
   expect(prompts.at(-1)).toContain("Today we feed the sourdough starter.");
-  expect(prompts.at(-1)).toContain("study notes");
+  expect(note).toContain("language: en\nsummary_language: it\n");
+  expect(prompts.at(-1)).toContain("study notes in Italian");
 
   await panel.getByRole("tab", { name: "Library" }).click();
   await panel.getByRole("searchbox", { name: "Search library" }).fill("crust sings");

@@ -38,6 +38,7 @@ export function buildNote(result: JobResult, created: Date): string {
     ...(video.uploadDate ? [`published: ${video.uploadDate}`] : []),
     `duration: ${yamlString(duration)}`,
     ...(result.transcriptLanguage ? [`language: ${result.transcriptLanguage}`] : []),
+    ...(result.summaryLanguage ? [`summary_language: ${result.summaryLanguage}`] : []),
     `transcript_source: ${result.transcriptSource}`,
     `template: ${yamlString(result.templateName)}`,
     `model: ${yamlString(result.model)}`,

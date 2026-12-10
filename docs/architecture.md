@@ -25,7 +25,7 @@ servers apply to browser origins.
 | `src/background.ts` | Enables the side panel and toolbar button only on YouTube video tabs. |
 | `src/panel` | React interface: Summarize, Library, Settings. |
 | `src/lib` | Extension settings, companion client, video lookup, `denote:///` links. |
-| `shared` | Types, YouTube URL parsing and template logic used by both sides. |
+| `shared` | Types, YouTube URL parsing, supported languages and template logic used by both sides. |
 | `companion/src` | Local service: HTTP API, job pipeline, yt-dlp, Whisper, model clients, notes, library. |
 | `tests/e2e` | Playwright test of the built extension with a fake `yt-dlp` and mock model. |
 
@@ -56,7 +56,7 @@ All routes except `/health` need `Authorization: Bearer <token>`.
 | `GET /health` | Liveness and API version. |
 | `GET /status` | Tool, Whisper and model availability, library path. |
 | `GET /config`, `PUT /config` | Read or update vault, model and Whisper settings. Updates are validated and merged. |
-| `POST /jobs` | Start a job: `{ videoId, prompt, templateName, language, saveToVault }`. Returns a snapshot. |
+| `POST /jobs` | Start a job: `{ videoId, prompt, templateName, language, summaryLanguage, saveToVault }`. `language` is the transcript language. Returns a snapshot. |
 | `GET /jobs/:id` | Poll progress: four steps (metadata, transcript, summary, save) and the result. |
 | `DELETE /jobs/:id` | Cancel. Running child processes and model requests are aborted. |
 | `GET /library?q=&videoId=` | Search saved notes. |
@@ -72,7 +72,9 @@ All routes except `/health` need `Authorization: Bearer <token>`.
    captions are used only when you ask for that language.
 4. No usable track, or the download fails: audio is extracted to 16 kHz mono WAV
    and passed to Whisper.
-5. The template is filled and sent to the model. Oversized transcripts are
+5. The template is filled and sent to the model. `{{language}}` becomes the
+   English name of the summary language (`shared/languages.ts`), or of the
+   transcript language when the summary follows the video. Oversized transcripts are
    condensed in parts first.
 6. The note is written with an exclusive create, so existing files are never
    replaced.
@@ -92,7 +94,8 @@ channel: "Channel"
 channel_url: https://www.youtube.com/@channel
 published: 2026-01-02
 duration: "12:34"
-language: en
+language: it
+summary_language: en
 transcript_source: subtitles
 template: "Key points"
 model: "llama3.2"
@@ -111,6 +114,7 @@ tags: [youtube, denote-web]
 [0:00](...&t=0s) First paragraph of the transcript ...
 ```
 
+`language` is the transcript's language and `summary_language` the summary's.
 `transcript_source` is `subtitles`, `auto-captions` or `whisper`. The library
 lists only files whose frontmatter has `source: denote-web`, so your other notes
 in the same folder are left alone.

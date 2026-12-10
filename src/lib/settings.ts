@@ -4,6 +4,12 @@ import {
   type SummaryTemplate,
   type TemplateSettings,
 } from "../../shared/templates.ts";
+import {
+  DEFAULT_SUMMARY_LANGUAGE,
+  isLanguageCode,
+  type SummaryLanguage,
+  type TranscriptLanguage,
+} from "../../shared/languages.ts";
 import { COMPANION_DEFAULT_PORT } from "../../shared/types.ts";
 
 export type Theme = "dark" | "light" | "system";
@@ -12,7 +18,9 @@ export interface ExtensionSettings {
   companionPort: number;
   token: string;
   theme: Theme;
-  language: string;
+  /** Transcript language; empty keeps the video's own. */
+  language: TranscriptLanguage;
+  summaryLanguage: SummaryLanguage;
   saveToVault: boolean;
   templates: TemplateSettings;
 }
@@ -22,6 +30,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   token: "",
   theme: "dark",
   language: "",
+  summaryLanguage: DEFAULT_SUMMARY_LANGUAGE,
   saveToVault: true,
   templates: DEFAULT_TEMPLATE_SETTINGS,
 };
@@ -65,7 +74,11 @@ export function sanitizeSettings(value: unknown): ExtensionSettings {
     companionPort: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_SETTINGS.companionPort,
     token: typeof raw.token === "string" ? raw.token.trim() : "",
     theme: raw.theme === "light" || raw.theme === "system" ? raw.theme : "dark",
-    language: typeof raw.language === "string" ? raw.language.trim() : "",
+    language: isLanguageCode(raw.language) ? raw.language : "",
+    summaryLanguage:
+      raw.summaryLanguage === "video" || isLanguageCode(raw.summaryLanguage)
+        ? raw.summaryLanguage
+        : DEFAULT_SUMMARY_LANGUAGE,
     saveToVault: raw.saveToVault !== false,
     templates: sanitizeTemplates(raw.templates),
   };

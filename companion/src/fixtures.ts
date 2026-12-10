@@ -14,6 +14,7 @@ export const mockResult = (overrides: Partial<JobResult> = {}): JobResult => ({
   },
   transcriptSource: "subtitles",
   transcriptLanguage: "en",
+  summaryLanguage: "en",
   transcript: [
     { start: 0, text: "first line" },
     { start: 10, text: "second line" },

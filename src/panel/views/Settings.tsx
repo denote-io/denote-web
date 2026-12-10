@@ -6,6 +6,7 @@ import type { CompanionClient } from "../../lib/companion.ts";
 import { type ExtensionSettings, newTemplateId, type Theme } from "../../lib/settings.ts";
 import type { PageVideo } from "../../lib/video.ts";
 import type { Connection } from "../App.tsx";
+import { LanguageFields } from "../components/LanguageFields.tsx";
 
 interface Props {
   settings: ExtensionSettings;
@@ -440,14 +441,15 @@ export function Settings({ settings, updateSettings, client, connection, onReche
             ))}
           </select>
         </Field>
-        <Field label="Preferred transcript language" hint="(empty: the video's own language)">
-          <input
-            className="input"
-            value={settings.language}
-            placeholder="en"
-            onChange={(event) => void updateSettings({ ...settings, language: event.target.value })}
-          />
-        </Field>
+        <LanguageFields
+          summaryLanguage={settings.summaryLanguage}
+          transcriptLanguage={settings.language}
+          onSummaryLanguage={(summaryLanguage) => void updateSettings({ ...settings, summaryLanguage })}
+          onTranscriptLanguage={(language) => void updateSettings({ ...settings, language })}
+        />
+        <p className="hint" style={{ margin: "-4px 0 10px" }}>
+          Keep the transcript in the video's language unless you want YouTube's translated captions.
+        </p>
         <label className="check">
           <input
             type="checkbox"

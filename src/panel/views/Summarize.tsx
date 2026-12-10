@@ -1,5 +1,6 @@
 import { Check, Circle, CircleSlash, Copy, ExternalLink, LoaderCircle, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { languageName } from "../../../shared/languages.ts";
 import { normalizeChannelKey, resolveTemplate } from "../../../shared/templates.ts";
 import type { JobSnapshot, JobStep, LibraryEntry } from "../../../shared/types.ts";
 import { formatTimestamp, watchUrl } from "../../../shared/youtube.ts";
@@ -7,6 +8,7 @@ import type { CompanionClient } from "../../lib/companion.ts";
 import type { ExtensionSettings } from "../../lib/settings.ts";
 import { denoteLink, type PageVideo } from "../../lib/video.ts";
 import type { Connection } from "../App.tsx";
+import { LanguageFields } from "../components/LanguageFields.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 
 interface Props {
@@ -39,6 +41,7 @@ function StepIcon({ state }: { state: JobStep["state"] }) {
 export function Summarize({ settings, updateSettings, client, connection, video, onOpenNote, onOpenSettings }: Props) {
   const [overrideId, setOverrideId] = useState<string | null>(null);
   const [language, setLanguage] = useState(settings.language);
+  const [summaryLanguage, setSummaryLanguage] = useState(settings.summaryLanguage);
   const [saveToVault, setSaveToVault] = useState(settings.saveToVault);
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [error, setError] = useState("");
@@ -101,7 +104,8 @@ export function Summarize({ settings, updateSettings, client, connection, video,
         videoId: video.id,
         templateName: template.name,
         prompt: template.prompt,
-        language: language.trim() || null,
+        language: language || null,
+        summaryLanguage: summaryLanguage === "video" ? null : summaryLanguage,
         saveToVault,
       });
       await chrome.storage.session.set({ [jobKey(video.id)]: snapshot.id });
@@ -109,7 +113,7 @@ export function Summarize({ settings, updateSettings, client, connection, video,
     } catch (cause) {
       setError((cause as Error).message);
     }
-  }, [video, settings.templates, overrideId, client, language, saveToVault]);
+  }, [video, settings.templates, overrideId, client, language, summaryLanguage, saveToVault]);
 
   if (!video) {
     return (
@@ -212,17 +216,12 @@ export function Summarize({ settings, updateSettings, client, connection, video,
               )}
             </div>
           )}
-          <label className="field">
-            <span>
-              Transcript language <span className="hint">(empty: the video's own language)</span>
-            </span>
-            <input
-              className="input"
-              value={language}
-              placeholder="en"
-              onChange={(event) => setLanguage(event.target.value)}
-            />
-          </label>
+          <LanguageFields
+            summaryLanguage={summaryLanguage}
+            transcriptLanguage={language}
+            onSummaryLanguage={setSummaryLanguage}
+            onTranscriptLanguage={setLanguage}
+          />
           <label className="check">
             <input type="checkbox" checked={saveToVault} onChange={(event) => setSaveToVault(event.target.checked)} />
             Save note to library
@@ -279,6 +278,7 @@ export function Summarize({ settings, updateSettings, client, connection, video,
               <span className="meta grow">
                 {result.model} · {result.transcriptSource}
                 {result.transcriptLanguage ? ` (${result.transcriptLanguage})` : ""}
+                {result.summaryLanguage ? ` · summary in ${languageName(result.summaryLanguage)}` : ""}
               </span>
               <button type="button" className="btn" onClick={() => void copy()}>
                 <Copy size={13} aria-hidden="true" />

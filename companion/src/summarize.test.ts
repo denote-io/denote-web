@@ -33,7 +33,7 @@ describe("summarize", () => {
     const progress: string[] = [];
     const segments = Array.from({ length: 6 }, (_, start) => ({ start, text: `line${start} ${"x".repeat(40)}` }));
     await summarize({
-      prompt: "FINAL {{transcript}}",
+      prompt: "FINAL in {{language}} {{transcript}}",
       variables,
       segments,
       contextChars: 100,
@@ -46,7 +46,7 @@ describe("summarize", () => {
     const final = prompts.at(-1) ?? "";
     expect(prompts.length).toBeGreaterThan(2);
     expect(prompts[0]).toMatch(/^This is part 1 of \d+ of the transcript of the video "Mock video"/);
-    expect(final).toMatch(/^FINAL \(Condensed notes of the full transcript\)\nnotes 1/);
+    expect(final).toMatch(/^FINAL in en \(Condensed notes of the full transcript\)\nnotes 1/);
     expect(final).not.toContain("xxxx");
     expect(progress.at(-1)).toBe("Writing the summary");
   });

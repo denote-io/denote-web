@@ -87,10 +87,18 @@ export function resolveTemplate(
   return resolved;
 }
 
+function withLanguage(prompt: string): string {
+  const rule = "Write your answer in {{language}}.";
+  const at = prompt.indexOf(TRANSCRIPT_PLACEHOLDER);
+  return at === -1 ? `${prompt}\n${rule}` : `${prompt.slice(0, at)}${rule}\n\n${prompt.slice(at)}`;
+}
+
 export function renderTemplate(prompt: string, variables: TemplateVariables): string {
-  const body = prompt.includes(TRANSCRIPT_PLACEHOLDER)
-    ? prompt
-    : `${prompt}\n\nTranscript:\n${TRANSCRIPT_PLACEHOLDER}`;
+  // A template that names no language still has to honour the one the user chose.
+  const instructions = prompt.includes("{{language}}") ? prompt : withLanguage(prompt);
+  const body = instructions.includes(TRANSCRIPT_PLACEHOLDER)
+    ? instructions
+    : `${instructions}\n\nTranscript:\n${TRANSCRIPT_PLACEHOLDER}`;
   return body.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
     Object.hasOwn(variables, key) ? variables[key as keyof TemplateVariables] : match,
   );
