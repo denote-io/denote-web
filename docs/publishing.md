@@ -11,8 +11,10 @@ store; users still install it from this repository ([install](install.md)).
    ([registration](https://developer.chrome.com/docs/webstore/register)).
    Prefer a group publisher for denote-io over a personal account, so more than
    one maintainer can publish.
-2. Host the [privacy policy](privacy.md) at a public URL, for example its page
-   on GitHub. The store requires the link.
+2. Publish the [privacy policy](privacy.md) on the Denote site at
+   <https://denote.synctune.it/web/privacy>; that is the URL the store listing links to. `docs/privacy.md` is
+   the source text: when it changes, update the site page too, and the other way
+   round.
 
 ## 2. Build the package
 
@@ -52,6 +54,8 @@ First upload only: **Items → New item**, then upload the zip. Fill in:
 
 The dashboard asks for these. They must match the extension's behavior and the
 [privacy policy](privacy.md).
+
+**Privacy policy URL:** <https://denote.synctune.it/web/privacy>
 
 **Single purpose**
 
