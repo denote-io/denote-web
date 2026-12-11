@@ -1,6 +1,6 @@
 # Privacy policy
 
-Published at <https://denote.synctune.it/web/privacy>. This file is its source text; keep both the same.
+Published at <https://denote.synctune.it/privacy>. This file is its source text; keep both the same.
 
 Denote Web is a Chrome extension with a local companion service. It has no
 servers of its own, no accounts, no analytics and no ads. It does not sell or

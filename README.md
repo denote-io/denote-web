@@ -190,7 +190,7 @@ Design and security notes: [docs/architecture.md](docs/architecture.md).
 - `yt-dlp` contacts YouTube to read the video, as your browser does. PDFs are
   downloaded by the extension with your browser's cookies, like opening them.
 
-Full policy: <https://denote.synctune.it/web/privacy> (source: [docs/privacy.md](docs/privacy.md)).
+Full policy: <https://denote.synctune.it/privacy> (source: [docs/privacy.md](docs/privacy.md)).
 
 ## License
 
