@@ -21,7 +21,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts", "companion/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts", "companion/**/*.test.ts", "scripts/**/*.test.ts"],
     restoreMocks: true,
   },
 });
