@@ -30,9 +30,11 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
-      - name: Upload extension build
+      - name: Package for the Chrome Web Store
+        run: node scripts/package-extension.ts
+      - name: Upload extension package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: denote-web-extension
-          path: dist
+          path: release/*.zip
           if-no-files-found: error

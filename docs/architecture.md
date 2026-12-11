@@ -32,6 +32,7 @@ servers apply to browser origins.
 | `src/lib` | Extension settings, companion client, video lookup, page and PDF reading, `denote:///` links. |
 | `shared` | Types, YouTube URL parsing, supported languages and template logic used by both sides. |
 | `companion/src` | Local service: HTTP API, job pipeline, yt-dlp, Whisper, model clients (`llm.ts` local, `llm-cloud.ts` CLIs and Anthropic), notes, library. |
+| `scripts` | Icon generator and the store packager (`package-extension.ts`: checks the build, writes a reproducible zip with no dependencies). |
 | `tests/e2e` | Playwright test of the built extension with a fake `yt-dlp`, a mock model and mock pages. |
 
 ## Extension

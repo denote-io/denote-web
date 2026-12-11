@@ -57,6 +57,9 @@ The project has two parts:
 
 ## Quick start
 
+Not on the Chrome Web Store yet: install it in developer mode. Step by step,
+with updating and uninstalling: [docs/install.md](docs/install.md).
+
 ```bash
 npm ci
 ```
@@ -169,6 +172,7 @@ Notes are never overwritten: summarizing the same source again creates
 | `npm run companion` | Start the companion. `-- --port <n>` changes the port. |
 | `npm run doctor` | Report which tools and which model are available. |
 | `npm run icons` | Regenerate the PNG icons. |
+| `npm run package` | Build, check and zip the extension for the Chrome Web Store into `release/`. See [docs/publishing.md](docs/publishing.md). |
 
 Stack: TypeScript, React 19, Vite 8, Vitest, Playwright, Mozilla Readability,
 pdf.js. The companion is TypeScript run directly by Node; its only dependency
@@ -185,6 +189,8 @@ Design and security notes: [docs/architecture.md](docs/architecture.md).
   settings say so next to the provider.
 - `yt-dlp` contacts YouTube to read the video, as your browser does. PDFs are
   downloaded by the extension with your browser's cookies, like opening them.
+
+Full policy: <https://denote.synctune.it/privacy> (source: [docs/privacy.md](docs/privacy.md)).
 
 ## License
 
