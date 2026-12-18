@@ -49,7 +49,7 @@ export function noteRelativePath(result: JobResult): string {
   if (result.kind === "video") {
     const { video } = result;
     const name = [slug(video.title), video.id].filter(Boolean).join("-");
-    return join(KIND_FOLDERS.video, channelFolder(video.channel, video.channelUrl), `${name}-.md`);
+    return join(KIND_FOLDERS.video, channelFolder(video.channel, video.channelUrl), `${name}.md`);
   }
   const { document } = result;
   const url = new URL(document.url);
@@ -57,7 +57,7 @@ export function noteRelativePath(result: JobResult): string {
   const path = url.protocol === "file:" ? url.pathname.split("/").at(-1) ?? "" : url.pathname;
   const title = document.title === document.site ? "" : slug(document.title);
   const name = [slug(decoded(path)), title || "summary"].filter(Boolean).join("-");
-  return join(KIND_FOLDERS[result.kind], url.host.toLowerCase().replace(/[^a-z0-9.-]+/g, "-") || "local-files", `${name}-.md`);
+  return join(KIND_FOLDERS[result.kind], url.host.toLowerCase().replace(/[^a-z0-9.-]+/g, "-") || "local-files", `${name}.md`);
 }
 
 // The summary sits under "## Summary", so its own headings move one level down.
@@ -152,7 +152,7 @@ export async function writeNote(libraryPath: string, relativePath: string, markd
   const base = join(libraryPath, relativePath);
   await mkdir(dirname(base), { recursive: true });
   for (let attempt = 1; attempt <= 200; attempt++) {
-    const target = attempt === 1 ? base : base.replace(/-?\.md$/, `-${attempt}.md`);
+    const target = attempt === 1 ? base : base.replace(/\.md$/, `-${attempt}.md`);
     try {
       await writeFile(target, markdown, { flag: "wx" });
       return target;

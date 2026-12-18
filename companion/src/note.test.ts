@@ -55,7 +55,8 @@ describe("buildNote", () => {
       const result = mockResult();
       return noteRelativePath({ ...result, video: { ...result.video, channel, channelUrl } });
     };
-    const file = "mock-quoted-title-part-1-abcDEF12345-.md";
+    const file = "mock-quoted-title-part-1-abcDEF12345.md";
+    // Only the video id keeps its capitals: it is case-sensitive.
     expect(at("https://www.youtube.com/@MockHandle")).toBe(join("youtube", "mockhandle", file));
     expect(at("https://www.youtube.com/@Caff%C3%A8%20Mock/")).toBe(join("youtube", "caffe-mock", file));
     expect(at("")).toBe(join("youtube", "mock-channel", file));
@@ -86,14 +87,14 @@ describe("buildNote for documents", () => {
     const at = (url: string, title: string, site = "mock.example") =>
       noteRelativePath(mockDocumentResult({ document: { ...mockDocumentResult().document, url, title, site } }));
     expect(noteRelativePath(mockDocumentResult())).toBe(
-      join("pages", "mock.example", "articles-sourdough-mock-article-bread-basics-.md"),
+      join("pages", "mock.example", "articles-sourdough-mock-article-bread-basics.md"),
     );
-    expect(at("https://Blog.mock.example/", "Home Page")).toBe(join("pages", "blog.mock.example", "home-page-.md"));
-    expect(at("https://mock.example/A%20b/c", "mock.example")).toBe(join("pages", "mock.example", "a-b-c-summary-.md"));
-    expect(at("http://127.0.0.1:8080/x", "")).toBe(join("pages", "127.0.0.1-8080", "x-summary-.md"));
-    expect(at("file:///Users/mock/My%20Docs/Rye.pdf", "Rye Paper")).toBe(join("pages", "local-files", "rye-pdf-rye-paper-.md"));
+    expect(at("https://Blog.mock.example/", "Home Page")).toBe(join("pages", "blog.mock.example", "home-page.md"));
+    expect(at("https://mock.example/A%20b/c", "mock.example")).toBe(join("pages", "mock.example", "a-b-c-summary.md"));
+    expect(at("http://127.0.0.1:8080/x", "")).toBe(join("pages", "127.0.0.1-8080", "x-summary.md"));
+    expect(at("file:///Users/mock/My%20Docs/Rye.pdf", "Rye Paper")).toBe(join("pages", "local-files", "rye-pdf-rye-paper.md"));
     const pdf = mockDocumentResult({ kind: "pdf", document: { ...mockDocumentResult().document, kind: "pdf", title: "" } });
-    expect(noteRelativePath(pdf)).toBe(join("pages", "mock.example", "articles-sourdough-summary-.md"));
+    expect(noteRelativePath(pdf)).toBe(join("pages", "mock.example", "articles-sourdough-summary.md"));
     expect(buildNote(pdf, new Date(0), true)).toContain("tags: [pdf, denote-web]");
   });
 });
@@ -119,9 +120,9 @@ describe("writeNote", () => {
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
   it("creates folders and never overwrites an existing note", async () => {
-    const first = await writeNote(dir, join("Channel", "note-id-.md"), "one");
-    const second = await writeNote(dir, join("Channel", "note-id-.md"), "two");
-    expect(first).toBe(join(dir, "Channel", "note-id-.md"));
+    const first = await writeNote(dir, join("Channel", "note-id.md"), "one");
+    const second = await writeNote(dir, join("Channel", "note-id.md"), "two");
+    expect(first).toBe(join(dir, "Channel", "note-id.md"));
     expect(second).toBe(join(dir, "Channel", "note-id-2.md"));
     expect(await readFile(first, "utf8")).toBe("one");
     expect(await readFile(second, "utf8")).toBe("two");

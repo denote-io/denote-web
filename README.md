@@ -23,8 +23,8 @@ from Denote:
 
 | Source | Note |
 | --- | --- |
-| Video | `<vault>/denote-web/youtube/<channel>/<title>-<video id>-.md`, summary and timestamped transcript |
-| Page | `<vault>/denote-web/pages/<host>/<page path>-<title>-.md`, summary and page text |
+| Video | `<vault>/denote-web/youtube/<channel>/<title>-<video id>.md`, summary and timestamped transcript |
+| Page | `<vault>/denote-web/pages/<host>/<page path>-<title>.md`, summary and page text |
 | PDF | Same as a page, summary and PDF text |
 
 `<vault>` is **Vault folder** in Settings. Folder names never contain spaces or
