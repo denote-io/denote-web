@@ -14,7 +14,7 @@ describe("companion server", () => {
   let server: Server;
   let base: string;
   let config: CompanionConfig;
-  const snapshot: JobSnapshot = { id: JOB_ID, state: "running", steps: [], error: null, result: null };
+  const snapshot: JobSnapshot = { id: JOB_ID, state: "running", steps: [], error: null, result: null, startedAt: 0, finishedAt: null, estimatedTotalMs: null };
   const jobs = {
     start: vi.fn(() => ({ snapshot, done: Promise.resolve() })),
     get: vi.fn((id: string) => (id === JOB_ID ? snapshot : null)),

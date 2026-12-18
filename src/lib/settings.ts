@@ -22,6 +22,7 @@ export interface ExtensionSettings {
   language: TranscriptLanguage;
   summaryLanguage: SummaryLanguage;
   saveToVault: boolean;
+  includeTranscript: boolean;
   templates: TemplateSettings;
 }
 
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   language: "",
   summaryLanguage: DEFAULT_SUMMARY_LANGUAGE,
   saveToVault: true,
+  includeTranscript: true,
   templates: DEFAULT_TEMPLATE_SETTINGS,
 };
 
@@ -80,6 +82,7 @@ export function sanitizeSettings(value: unknown): ExtensionSettings {
         ? raw.summaryLanguage
         : DEFAULT_SUMMARY_LANGUAGE,
     saveToVault: raw.saveToVault !== false,
+    includeTranscript: raw.includeTranscript !== false,
     templates: sanitizeTemplates(raw.templates),
   };
 }

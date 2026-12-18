@@ -21,7 +21,8 @@ import { SOURCE_LABELS } from "../../shared/templates.ts";
 import { isVideoId } from "../../shared/youtube.ts";
 import type { Chat } from "./llm.ts";
 import { buildNote, noteRelativePath, writeNote } from "./note.ts";
-import { summarize } from "./summarize.ts";
+import type { RateBook } from "./rates.ts";
+import { summarize, summaryCalls } from "./summarize.ts";
 import { pickSubtitleTrack, type YtDlp } from "./ytdlp.ts";
 
 export type AudioTranscriber = (
@@ -39,6 +40,7 @@ export interface PipelineDeps {
   whisper: () => Promise<AudioTranscriber>;
   /** `contextChars` is the chunk size that suits the model. */
   openChat: (signal: AbortSignal) => Promise<{ chat: Chat; model: string; contextChars: number }>;
+  rates: RateBook;
   now?: () => Date;
 }
 
@@ -47,6 +49,14 @@ export class RequestError extends Error {}
 const MAX_PROMPT_CHARS = 20_000;
 const MAX_DOCUMENT_CHARS = 2_000_000;
 const MAX_KEPT_JOBS = 20;
+/** Average speech, to guess a transcript's length before it exists. */
+const SPOKEN_CHARS_PER_SECOND = 15;
+/** Answering costs time even for a tiny prompt: until measured, as much as reading this many characters. */
+const CALL_FIXED_CHARS = 24_000;
+const modelRate = (model: string) => `model:${model}`;
+const modelWork = (model: string, sizes: number[]): Work => ({ rate: modelRate(model), sizes, fixedSize: CALL_FIXED_CHARS });
+const WHISPER_RATE = "whisper";
+const whisperWork = (seconds: number): Work => ({ rate: WHISPER_RATE, sizes: [seconds], fixedSize: 0 });
 const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 type Raw = Record<string, unknown>;
@@ -103,6 +113,7 @@ export function validateRequest(input: unknown): SummarizeRequest {
     templateName: typeof raw.templateName === "string" ? raw.templateName.slice(0, 120) : "Custom",
     summaryLanguage: languageCode(raw, "summaryLanguage"),
     saveToVault: raw.saveToVault !== false,
+    includeTranscript: raw.includeTranscript !== false,
   };
   if (raw.kind === "document") {
     if (typeof raw.text !== "string" || !raw.text.trim()) throw new RequestError("text must be the document's text.");
@@ -130,6 +141,13 @@ export function documentSegments(text: string): TranscriptSegment[] {
 export const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 type StepUpdate = (id: JobStepId, state: JobStepState, detail?: string) => void;
+/** Work still to do, as the sizes of its pieces. See `RateBook.estimate`. */
+interface Work {
+  rate: string;
+  sizes: number[];
+  fixedSize: number;
+}
+type Estimate = (...work: Work[]) => void;
 
 interface Job {
   snapshot: JobSnapshot;
@@ -168,6 +186,9 @@ export class JobManager {
       steps: STEP_ORDER.map((id): JobStep => ({ id, state: "pending", detail: "" })),
       error: null,
       result: null,
+      startedAt: Date.now(),
+      finishedAt: null,
+      estimatedTotalMs: null,
     };
     const job: Job = { snapshot, controller: new AbortController() };
     this.#jobs.set(snapshot.id, job);
@@ -184,21 +205,31 @@ export class JobManager {
       const target = snapshot.steps.find((candidate) => candidate.id === id);
       if (target) Object.assign(target, { state, detail });
     };
+    const estimate: Estimate = (...work) => {
+      let total = Date.now() - snapshot.startedAt;
+      for (const { rate, sizes, fixedSize } of work) {
+        const expected = this.#deps.rates.estimate(rate, sizes, fixedSize);
+        if (expected === null) return;
+        total += expected;
+      }
+      snapshot.estimatedTotalMs = Math.round(total);
+    };
     let dir: string | null = null;
 
     try {
       dir = await mkdtemp(join(tmpdir(), "denote-web-"));
       const result =
         request.kind === "video"
-          ? await this.#runVideo(request, dir, signal, step, snapshot.id)
-          : await this.#runDocument(request, signal, step);
+          ? await this.#runVideo(request, dir, signal, step, estimate, snapshot.id)
+          : await this.#runDocument(request, signal, step, estimate);
       if (request.saveToVault) {
         step("save", "running", "Writing the note");
         const created = this.#deps.now?.() ?? new Date();
-        result.notePath = await writeNote(this.#deps.libraryPath(), noteRelativePath(result), buildNote(result, created));
+        const note = buildNote(result, created, request.includeTranscript);
+        result.notePath = await writeNote(this.#deps.libraryPath(), noteRelativePath(result), note);
         step("save", "done", result.notePath);
       } else {
-        step("save", "skipped", "Not saved");
+        step("save", "skipped", "One-shot summary, not saved");
       }
       snapshot.result = result;
       snapshot.state = "done";
@@ -214,6 +245,7 @@ export class JobManager {
       }
       if (running) Object.assign(running, { state: "failed", detail: snapshot.error });
     } finally {
+      snapshot.finishedAt = Date.now();
       if (dir) {
         await rm(dir, { recursive: true, force: true }).catch((error: Error) =>
           console.error(`[job ${snapshot.id}] Could not remove ${dir}: ${error.message}`),
@@ -229,8 +261,15 @@ export class JobManager {
     opened: { chat: Chat; model: string; contextChars: number },
     signal: AbortSignal,
     step: StepUpdate,
+    estimate: Estimate,
   ): Promise<string> {
-    const { chat, model, contextChars } = opened;
+    const { model, contextChars } = opened;
+    const chat: Chat = async (text, chatSignal) => {
+      const started = Date.now();
+      const answer = await opened.chat(text, chatSignal);
+      this.#deps.rates.record(modelRate(model), text.length, Date.now() - started);
+      return answer;
+    };
     step("summary", "running", `Summarizing with ${model}`);
     const summary = await summarize({
       prompt,
@@ -239,13 +278,21 @@ export class JobManager {
       contextChars,
       chat,
       signal,
-      onProgress: (detail) => step("summary", "running", `${detail} (${model})`),
+      onProgress: (detail, remainingCalls) => {
+        step("summary", "running", `${detail} (${model})`);
+        estimate(modelWork(model, remainingCalls));
+      },
     });
     step("summary", "done", model);
     return summary;
   }
 
-  async #runDocument(request: DocumentSummarizeRequest, signal: AbortSignal, step: StepUpdate): Promise<JobResult> {
+  async #runDocument(
+    request: DocumentSummarizeRequest,
+    signal: AbortSignal,
+    step: StepUpdate,
+    estimate: Estimate,
+  ): Promise<JobResult> {
     const { document } = request;
     step("metadata", "running", "Connecting to the model");
     const opened = await this.#deps.openChat(signal);
@@ -270,6 +317,7 @@ export class JobManager {
       opened,
       signal,
       step,
+      estimate,
     );
     return {
       kind: document.kind,
@@ -289,6 +337,7 @@ export class JobManager {
     dir: string,
     signal: AbortSignal,
     step: StepUpdate,
+    estimate: Estimate,
     jobId: string,
   ): Promise<JobResult> {
     step("metadata", "running", "Reading video details");
@@ -296,6 +345,8 @@ export class JobManager {
     const info = await ytdlp.fetchInfo(request.videoId, signal);
     const opened = await this.#deps.openChat(signal);
     step("metadata", "done", info.video.title);
+    const seconds = info.video.durationSeconds;
+    const expectedSummary = modelWork(opened.model, summaryCalls(seconds * SPOKEN_CHARS_PER_SECOND, opened.contextChars));
 
     let segments: TranscriptSegment[] = [];
     let transcriptSource: TranscriptSource = "whisper";
@@ -303,6 +354,7 @@ export class JobManager {
     const track = pickSubtitleTrack(info, request.language);
     if (track) {
       step("transcript", "running", `Downloading ${track.language} ${track.source}`);
+      estimate(expectedSummary);
       try {
         segments = await ytdlp.downloadSubtitles(request.videoId, track, dir, signal);
         transcriptSource = track.source;
@@ -319,7 +371,10 @@ export class JobManager {
       const wav = await ytdlp.downloadAudio(request.videoId, dir, signal);
       step("transcript", "running", "Transcribing with Whisper (this can take a while)");
       // Telling Whisper the spoken language is more reliable than letting it guess.
+      estimate(whisperWork(seconds), expectedSummary);
+      const started = Date.now();
       segments = await transcribeAudio(wav, request.language ?? info.video.language, dir, signal);
+      this.#deps.rates.record(WHISPER_RATE, seconds, Date.now() - started);
       transcriptSource = "whisper";
       if (segments.length === 0) throw new Error("Whisper returned an empty transcript.");
     }
@@ -339,6 +394,7 @@ export class JobManager {
       opened,
       signal,
       step,
+      estimate,
     );
     return {
       kind: "video",

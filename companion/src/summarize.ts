@@ -19,6 +19,19 @@ export function chunkSegments(segments: TranscriptSegment[], maxChars: number): 
   return chunks;
 }
 
+/** Condensed notes are usually around a third of the original. */
+const CONDENSED_RATIO = 0.3;
+
+const finalSize = (chars: number, contextChars: number) => Math.min(contextChars, chars * CONDENSED_RATIO);
+
+/** Expected size in characters of every model call for content of this length. */
+export function summaryCalls(chars: number, contextChars: number): number[] {
+  if (chars <= contextChars) return [chars];
+  const full = Math.floor(chars / contextChars);
+  const rest = chars - full * contextChars;
+  return [...Array<number>(full).fill(contextChars), ...(rest > 0 ? [rest] : []), finalSize(chars, contextChars)];
+}
+
 const condensePrompt = (part: number, total: number, source: string, title: string, text: string) =>
   [
     `This is part ${part} of ${total} of the ${source} "${title}".`,
@@ -34,7 +47,8 @@ export interface SummarizeInput {
   contextChars: number;
   chat: Chat;
   signal?: AbortSignal;
-  onProgress?: (detail: string) => void;
+  /** `remainingCalls` holds the expected size in characters of each model call still to make, this one included. */
+  onProgress?: (detail: string, remainingCalls: number[]) => void;
 }
 
 /** Long content is condensed part by part first so it fits the model's context. */
@@ -49,13 +63,17 @@ export async function summarize(input: SummarizeInput): Promise<string> {
     const parts = round === 0 ? chunks : chunkSegments([{ start: 0, text: transcript }], contextChars);
     if (parts.length === 1) break;
     for (const [index, part] of parts.entries()) {
-      input.onProgress?.(`Condensing part ${index + 1} of ${parts.length}`);
+      const allChars = parts.reduce((total, { length }) => total + length, 0);
+      input.onProgress?.(`Condensing part ${index + 1} of ${parts.length}`, [
+        ...parts.slice(index).map(({ length }) => length),
+        finalSize(allChars, contextChars),
+      ]);
       notes.push(await chat(condensePrompt(index + 1, parts.length, variables.source, variables.title, part), signal));
     }
     transcript = `(Condensed notes of the full content)\n${notes.join("\n\n")}`;
     if (transcript.length <= contextChars) break;
   }
 
-  input.onProgress?.("Writing the summary");
+  input.onProgress?.("Writing the summary", [transcript.length]);
   return chat(renderTemplate(input.prompt, { ...variables, transcript }), signal);
 }

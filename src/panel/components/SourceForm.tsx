@@ -25,27 +25,41 @@ export function ExistingNotes({ entries, onOpen }: { entries: LibraryEntry[]; on
   );
 }
 
-export function SaveToggle({
-  checked,
-  onChange,
+export function NoteOptions({
+  save,
+  onSave,
+  includeTranscript,
+  onIncludeTranscript,
+  textLabel,
   libraryPath,
 }: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
+  save: boolean;
+  onSave: (value: boolean) => void;
+  includeTranscript: boolean;
+  onIncludeTranscript: (value: boolean) => void;
+  /** What the note can carry besides the summary, such as "transcript". */
+  textLabel: string;
   libraryPath: string | undefined;
 }) {
   return (
     <>
       <label className="check">
-        <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+        <input type="checkbox" checked={save} onChange={(event) => onSave(event.target.checked)} />
         Save note to library
       </label>
-      {checked && (
-        <p className="hint" style={{ margin: "-6px 0 10px", overflowWrap: "anywhere" }}>
-          {libraryPath}
-        </p>
+      <p className="hint check-hint">
+        {save ? libraryPath : "One-shot summary: it is shown here only, no note is written."}
+      </p>
+      {save && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={includeTranscript}
+            onChange={(event) => onIncludeTranscript(event.target.checked)}
+          />
+          Include the {textLabel} in the note
+        </label>
       )}
     </>
   );
 }
-

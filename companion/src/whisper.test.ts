@@ -1,4 +1,6 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -73,6 +75,31 @@ describe.skipIf(process.platform === "win32")("whisper", () => {
     };
     if (!resolved) throw new Error("expected a backend");
     expect(await transcribe(resolved, join(root, "audio.wav"), null, root, run)).toHaveLength(1);
+  });
+
+  it("uploads the audio to a transcription endpoint", async () => {
+    let received = { type: "", body: "" };
+    const server = createServer((incoming, response) => {
+      const chunks: Buffer[] = [];
+      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
+      incoming.on("end", () => {
+        received = { type: incoming.headers["content-type"] ?? "", body: Buffer.concat(chunks).toString("utf8") };
+        response.end(VTT);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      await writeFile(join(root, "audio.wav"), "mock audio");
+      const endpointUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const run: Runner = async () => ({ stdout: "", stderr: "" });
+      const whisper = { backend: "endpoint", binary: "", model: "whisper-1", endpointUrl } as const;
+      expect(await transcribe(whisper, join(root, "audio.wav"), "it", root, run)).toEqual([{ start: 0, text: "mock whisper line" }]);
+      expect(received.type).toMatch(/^multipart\/form-data; boundary=/);
+      expect(received.body).toContain("mock audio");
+      expect(received.body).toMatch(/name="language"\r\n\r\nit/);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("fails clearly when the backend wrote nothing", async () => {

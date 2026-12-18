@@ -274,6 +274,11 @@ a {
   margin-bottom: 10px;
 }
 
+.check-hint {
+  margin: -6px 0 10px;
+  overflow-wrap: anywhere;
+}
+
 .check input {
   accent-color: var(--accent);
 }

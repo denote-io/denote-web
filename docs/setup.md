@@ -123,15 +123,15 @@ while you use the extension.
 | --- | --- |
 | Port | `npm run companion -- --port 47700` or `DENOTE_WEB_PORT`. Set the same port in the extension. |
 | Print the token again | `npm run companion -- token` |
-| Config location | `~/.config/denote-web` (`$XDG_CONFIG_HOME/denote-web`), or `$DENOTE_WEB_HOME`. Holds `config.json` and `token`, both readable only by you. |
+| Config location | `~/.config/denote-web` (`$XDG_CONFIG_HOME/denote-web`), or `$DENOTE_WEB_HOME`. Holds `config.json`, `token` and `rates.json` (how long past requests took, for time estimates), readable only by you. |
 
 ## 5. Connect Denote
 
 In the extension's **Settings**:
 
 - **Vault folder**: the absolute path of the folder you open in Denote.
-- **Folder inside the vault**: where notes go, `Denote Web` by default, with
-  `YouTube`, `Web` and `PDF` subfolders.
+  Notes go in its `denote-web` folder, under `youtube` and `pages` (web pages
+  and PDFs).
 
 With no vault set, notes are kept in `<config location>/library`.
 
@@ -150,4 +150,6 @@ With no vault set, notes are kept in `<config location>/library`.
 | "Claude Code is not installed" (or Codex, Gemini) | Install the CLI so the companion's `PATH` finds it, sign in once, then restart the companion. |
 | "Anthropic rejected the credentials" | Run `ant auth login` or export `ANTHROPIC_API_KEY`, then restart the companion. |
 | YouTube answers 429 or asks to sign in | YouTube is rate limiting `yt-dlp`. Try again later and update `yt-dlp`. |
+| "did not answer within 30 minutes" | One model request took too long. Use a faster model, or lower **Characters per request** so each request is smaller. |
+| "Request to http://... failed" | The model server stopped or dropped the connection. The message says which; check that server's log. |
 | The summary ignores the end of a long video or page | Lower **Characters per request** so the content is condensed in parts. |

@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -147,6 +147,9 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await video.goto(VIDEO_URL);
 
   const panel = await openPanel("#settings");
+  // Not the default port: a real companion may be running there.
+  await panel.getByLabel("Port").fill(String(await freePort()));
+  await panel.getByRole("button", { name: "Save and connect" }).click();
   await expect(panel.getByRole("status").first()).toHaveText("Companion offline");
   await expect(panel.getByRole("alert")).toContainText("npm run companion");
 
@@ -175,7 +178,8 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
 
   await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
   await expect(panel.locator(".markdown strong")).toHaveText("mock summary");
-  const notePath = join(vault, "Denote Web", "YouTube", "Mock Channel", "Mock video about sourdough [mockVID0001].md");
+  await expect(panel.getByRole("timer")).toHaveText(/^Total time \d+:\d\d$/);
+  const notePath = join(vault, "denote-web", "youtube", "mockchannel-mock-channel", "mock-video-about-sourdough-mockVID0001.md");
   await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveAttribute(
     "href",
     `denote:///${notePath.slice(1).split("/").map(encodeURIComponent).join("/")}`,
@@ -200,7 +204,38 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await expect(panel.getByText("No matches")).toBeVisible();
 });
 
+test("can leave the transcript out, or skip the note for a one-shot summary", async () => {
+  const folder = join(vault, "denote-web", "youtube", "mockchannel-mock-channel");
+  const before = await readdir(folder);
+  const video = await context.newPage();
+  await video.goto(VIDEO_URL);
+  const panel = await openPanel();
+  await video.bringToFront();
+
+  // Reopening the panel shows the last job for this video.
+  await panel.getByRole("button", { name: "New summary" }).click();
+  await panel.getByLabel("Include the transcript in the note").uncheck();
+  await panel.getByRole("button", { name: "Summarize video" }).click();
+  await expect(panel.getByRole("link", { name: "Open in Denote" })).toBeVisible();
+  const added = (await readdir(folder)).filter((name) => !before.includes(name));
+  expect(added).toHaveLength(1);
+  const note = await readFile(join(folder, added[0] ?? ""), "utf8");
+  expect(note).toContain("## Summary");
+  expect(note).not.toContain("## Transcript");
+
+  await panel.getByRole("button", { name: "New summary" }).click();
+  await panel.getByLabel("Save note to library").uncheck();
+  await expect(panel.getByLabel("Include the transcript in the note")).toHaveCount(0);
+  await expect(panel.getByText("One-shot summary: it is shown here only")).toBeVisible();
+  await panel.getByRole("button", { name: "Summarize video" }).click();
+  await expect(panel.getByText("One-shot summary, not saved")).toBeVisible();
+  await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveCount(0);
+  expect(await readdir(folder)).toHaveLength(before.length + 1);
+});
+
 test("summarizes a web page and a PDF with their own forms", async () => {
+  const siteFolder = join(vault, "denote-web", "pages", new URL(llmUrl).host.replace(":", "-"));
   const page = await context.newPage();
   await page.goto(`${llmUrl}/article`);
   const panel = await openPanel();
@@ -217,7 +252,7 @@ test("summarizes a web page and a PDF with their own forms", async () => {
   expect(prompts.at(-1)).toContain("Write Markdown in Italian");
   expect(prompts.at(-1)).toContain("Dimple the dough with oiled fingers");
   expect(prompts.at(-1)).not.toContain("Mock navigation links");
-  const pageNote = await readFile(join(vault, "Denote Web", "Web", "127.0.0.1", "Mock focaccia article.md"), "utf8");
+  const pageNote = await readFile(join(siteFolder, "article-mock-focaccia-article.md"), "utf8");
   expect(pageNote).toContain("kind: page");
   expect(pageNote).toContain("## Page text");
 
@@ -228,7 +263,7 @@ test("summarizes a web page and a PDF with their own forms", async () => {
   await expect(panel.getByText("PDF, 7 words")).toBeVisible();
   expect(prompts.at(-1)).toContain("Summarize the PDF \"Mock Rye Paper\"");
   expect(prompts.at(-1)).toContain("Mock paper says rye needs more water.");
-  const pdfNote = await readFile(join(vault, "Denote Web", "PDF", "127.0.0.1", "Mock Rye Paper.md"), "utf8");
+  const pdfNote = await readFile(join(siteFolder, "papers-mock-paper-pdf-mock-rye-paper.md"), "utf8");
   expect(pdfNote).toContain("tags: [pdf, denote-web]");
 
   await panel.getByRole("tab", { name: "Library" }).click();

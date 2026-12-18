@@ -4,9 +4,11 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { CompanionConfig, LlmProvider, WhisperBackend } from "../../shared/types.ts";
 
+/** Where notes go inside the folder the user chose. */
+const LIBRARY_FOLDER = "denote-web";
+
 export const DEFAULT_CONFIG: CompanionConfig = {
   vaultPath: "",
-  libraryFolder: "Denote Web",
   llm: { provider: "auto", baseUrl: "", model: "", ggufPath: "", contextChars: 0 },
   whisper: { backend: "auto", model: "", endpointUrl: "" },
 };
@@ -63,11 +65,6 @@ export function normalizeConfig(input: unknown, base: CompanionConfig = DEFAULT_
   const vaultPath = text(raw.vaultPath, base.vaultPath, "vaultPath");
   if (vaultPath && !isAbsolute(vaultPath)) throw new ConfigError("vaultPath must be an absolute path.");
 
-  const libraryFolder = text(raw.libraryFolder, base.libraryFolder, "libraryFolder");
-  if (isAbsolute(libraryFolder) || libraryFolder.split(/[\\/]/).includes("..")) {
-    throw new ConfigError("libraryFolder must be a folder inside the vault.");
-  }
-
   const contextChars = llm.contextChars === undefined ? base.llm.contextChars : Number(llm.contextChars);
   if (!Number.isInteger(contextChars) || (contextChars !== 0 && (contextChars < 2000 || contextChars > 2_000_000))) {
     throw new ConfigError("llm.contextChars must be 0 (automatic) or an integer between 2000 and 2000000.");
@@ -75,7 +72,6 @@ export function normalizeConfig(input: unknown, base: CompanionConfig = DEFAULT_
 
   return {
     vaultPath,
-    libraryFolder,
     llm: {
       provider: oneOf(llm.provider, LLM_PROVIDERS, base.llm.provider, "llm.provider"),
       baseUrl: localUrl(text(llm.baseUrl, base.llm.baseUrl, "llm.baseUrl"), "llm.baseUrl"),
@@ -95,10 +91,10 @@ export function normalizeConfig(input: unknown, base: CompanionConfig = DEFAULT_
 }
 
 export function libraryPath(config: CompanionConfig, home: string): string {
-  return config.vaultPath ? join(config.vaultPath, config.libraryFolder) : join(home, "library");
+  return config.vaultPath ? join(config.vaultPath, LIBRARY_FOLDER) : join(home, "library");
 }
 
-async function writePrivate(file: string, content: string): Promise<void> {
+export async function writePrivate(file: string, content: string): Promise<void> {
   const temp = `${file}.${process.pid}.tmp`;
   await writeFile(temp, content, { mode: 0o600 });
   await rename(temp, file);

@@ -211,19 +211,12 @@ export function Settings({ settings, updateSettings, client, connection, onReche
       {config && (
         <section className="section">
           <h2 className="section-title">Denote vault</h2>
-          <Field label="Vault folder" hint="(absolute path; empty keeps notes in the companion's own library)">
+          <Field label="Vault folder" hint="(absolute path; notes go in its denote-web folder; empty keeps them in the companion's own library)">
             <input
               className="input"
               value={config.vaultPath}
               placeholder="/Users/you/Notes"
               onChange={(event) => setConfig({ ...config, vaultPath: event.target.value })}
-            />
-          </Field>
-          <Field label="Folder inside the vault">
-            <input
-              className="input"
-              value={config.libraryFolder}
-              onChange={(event) => setConfig({ ...config, libraryFolder: event.target.value })}
             />
           </Field>
 
@@ -504,6 +497,14 @@ export function Settings({ settings, updateSettings, client, connection, onReche
             onChange={(event) => void updateSettings({ ...settings, saveToVault: event.target.checked })}
           />
           Save notes to the library by default
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.includeTranscript}
+            onChange={(event) => void updateSettings({ ...settings, includeTranscript: event.target.checked })}
+          />
+          Include the transcript or page text in notes by default
         </label>
       </section>
     </>

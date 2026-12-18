@@ -16,6 +16,7 @@ describe("sanitizeSettings", () => {
       language: "it",
       summaryLanguage: "video",
       saveToVault: false,
+      includeTranscript: false,
       templates: {
         templates: [
           { id: "one", name: "One", prompt: "{{transcript}}" },
@@ -33,6 +34,7 @@ describe("sanitizeSettings", () => {
       language: "it",
       summaryLanguage: "video",
       saveToVault: false,
+      includeTranscript: false,
       templates: {
         templates: [{ id: "one", name: "One", prompt: "{{transcript}}" }],
         globalTemplateId: "one",
