@@ -57,8 +57,10 @@ describe("buildNote", () => {
     };
     const file = "mock-quoted-title-part-1-abcDEF12345.md";
     // Only the video id keeps its capitals: it is case-sensitive.
-    expect(at("https://www.youtube.com/@MockHandle")).toBe(join("youtube", "mockhandle", file));
-    expect(at("https://www.youtube.com/@Caff%C3%A8%20Mock/")).toBe(join("youtube", "caffe-mock", file));
+    expect(at("https://www.youtube.com/@MockHandle")).toBe(join("youtube", "mockhandle-mock-channel", file));
+    expect(at("https://www.youtube.com/@Caff%C3%A8%20Mock/")).toBe(join("youtube", "caffe-mock-mock-channel", file));
+    expect(at("https://www.youtube.com/@mockbaker", "MockBaker")).toBe(join("youtube", "mockbaker", file));
+    expect(at("https://www.youtube.com/channel/UCmock123")).toBe(join("youtube", "mock-channel", file));
     expect(at("")).toBe(join("youtube", "mock-channel", file));
     expect(at("", "")).toBe(join("youtube", "unknown-channel", file));
   });

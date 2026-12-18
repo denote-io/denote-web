@@ -160,7 +160,7 @@ describe("JobManager", () => {
       summaryLanguage: "en",
     });
     const notePath = finished?.result?.notePath ?? "";
-    expect(notePath).toBe(join(library, "youtube", "mockchannel", "mock-video-abcDEF12345.md"));
+    expect(notePath).toBe(join(library, "youtube", "mockchannel-mock-channel", "mock-video-abcDEF12345.md"));
     expect(await readFile(notePath, "utf8")).toContain("transcript_source: subtitles");
     await expect(readdir(tempDirs[0] ?? "")).rejects.toThrow();
   });

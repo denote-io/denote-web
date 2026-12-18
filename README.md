@@ -28,8 +28,9 @@ from Denote:
 | PDF | Same as a page, summary and PDF text |
 
 `<vault>` is **Vault folder** in Settings. Folder names never contain spaces or
-capital letters: `<channel>` is the handle from the channel's URL, and each
-subdomain is its own `<host>`. Titles and paths are lowercase with dashes. A page
+capital letters: `<channel>` is the channel's handle and name, such as
+`mockbaker-mock-bakery`, or just one when they are the same. Each subdomain is its
+own `<host>`. Titles and paths are lowercase with dashes. A page
 without a title ends in `summary` instead.
 
 Notes saved by earlier versions stay where they are, in `Denote Web`. Move them

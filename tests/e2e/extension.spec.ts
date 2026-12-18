@@ -179,7 +179,7 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
   await expect(panel.locator(".markdown strong")).toHaveText("mock summary");
   await expect(panel.getByRole("timer")).toHaveText(/^Total time \d+:\d\d$/);
-  const notePath = join(vault, "denote-web", "youtube", "mockchannel", "mock-video-about-sourdough-mockVID0001.md");
+  const notePath = join(vault, "denote-web", "youtube", "mockchannel-mock-channel", "mock-video-about-sourdough-mockVID0001.md");
   await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveAttribute(
     "href",
     `denote:///${notePath.slice(1).split("/").map(encodeURIComponent).join("/")}`,
@@ -205,7 +205,7 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
 });
 
 test("can leave the transcript out, or skip the note for a one-shot summary", async () => {
-  const folder = join(vault, "denote-web", "youtube", "mockchannel");
+  const folder = join(vault, "denote-web", "youtube", "mockchannel-mock-channel");
   const before = await readdir(folder);
   const video = await context.newPage();
   await video.goto(VIDEO_URL);

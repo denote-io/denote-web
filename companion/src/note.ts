@@ -39,10 +39,11 @@ const decoded = (path: string) => {
   }
 };
 
-/** https://www.youtube.com/@MockChannel gives "mockchannel". */
+/** Handle and name: @mockbaker, "Mock Bakery" gives "mockbaker-mock-bakery". Just one when they are the same. */
 function channelFolder(channel: string, channelUrl: string): string {
-  const handle = channelUrl.replace(/[?#].*$/, "").split("/").filter(Boolean).at(-1) ?? "";
-  return slug(decoded(handle)) || slug(channel) || "unknown-channel";
+  const handle = /\/@([^/?#]+)/.exec(channelUrl)?.[1] ?? "";
+  const parts = new Set([slug(decoded(handle)), slug(channel)].filter(Boolean));
+  return [...parts].join("-") || "unknown-channel";
 }
 
 export function noteRelativePath(result: JobResult): string {
