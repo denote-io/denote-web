@@ -34,6 +34,12 @@ The extension reads a page or PDF only when you press Summarize on it. Access
 to sites other than YouTube is optional and asked for the first time you need
 it; you can remove it in `chrome://extensions`.
 
+## Limited use
+
+Denote Web's use of information received from Google APIs adheres to the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/policies),
+including the Limited Use requirements.
+
 ## Deleting data
 
 Removing the extension deletes its settings. Deleting `~/.config/denote-web`
