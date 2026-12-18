@@ -78,6 +78,11 @@ export interface JobSnapshot {
   steps: JobStep[];
   error: string | null;
   result: JobResult | null;
+  /** Epoch milliseconds. */
+  startedAt: number;
+  finishedAt: number | null;
+  /** Expected duration of the whole job, or null until this computer has timed similar work. */
+  estimatedTotalMs: number | null;
 }
 
 interface SummarizeRequestBase {
@@ -85,7 +90,10 @@ interface SummarizeRequestBase {
   prompt: string;
   /** Summary language code, or null to follow the source. */
   summaryLanguage: string | null;
+  /** False makes a one-shot summary: shown in the panel, no note written. */
   saveToVault: boolean;
+  /** Keep the transcript, page text or PDF text in the saved note. */
+  includeTranscript: boolean;
 }
 
 export interface VideoSummarizeRequest extends SummarizeRequestBase {

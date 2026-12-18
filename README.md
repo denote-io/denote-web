@@ -117,6 +117,13 @@ Code and claude.ai, so a third-party client using them risks the account. The
 CLIs are the supported way to use a subscription from scripts, and they need no
 extra dependency.
 
+## Progress and time
+
+While a summary runs, the panel shows the time elapsed since you pressed
+Summarize and the estimated total, then the total time it took. The estimate
+comes from earlier runs with the same model on this computer, so the first run
+shows only the elapsed time until one model request has finished.
+
 ## Templates
 
 A template is the prompt sent to the model. Placeholders:
@@ -157,6 +164,14 @@ page text of every note the extension saved, and filters by videos, pages or
 PDFs. **Open in Denote** opens the note in the desktop app through a
 `denote:///` link. Because notes are plain Markdown inside your vault, Denote's
 own search, tags (`#youtube`, `#web`, `#pdf`) and links work on them too.
+
+Two checkboxes in the panel decide what is saved; their defaults are in
+**Settings**:
+
+| Checkbox | Off means |
+| --- | --- |
+| **Save note to library** | One-shot summary: it is shown in the panel and no note is written. |
+| **Include the transcript in the note** (or page text, PDF text) | The note holds only the summary. The library can then no longer find it by words of the transcript. |
 
 Notes are never overwritten: summarizing the same source again creates
 `... (2).md`, so your edits are safe.

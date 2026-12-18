@@ -15,7 +15,7 @@ describe("safeName", () => {
 });
 
 describe("buildNote", () => {
-  const note = buildNote(mockResult(), new Date("2026-03-04T05:06:07Z"));
+  const note = buildNote(mockResult(), new Date("2026-03-04T05:06:07Z"), true);
 
   it("writes frontmatter that round-trips", () => {
     expect(parseFrontmatter(note).fields).toMatchObject({
@@ -51,7 +51,7 @@ describe("buildNote", () => {
 
 describe("buildNote for documents", () => {
   it("writes a page note with its text", () => {
-    const note = buildNote(mockDocumentResult(), new Date("2026-03-04T05:06:07Z"));
+    const note = buildNote(mockDocumentResult(), new Date("2026-03-04T05:06:07Z"), true);
     const { fields, body } = parseFrontmatter(note);
     expect(fields).toMatchObject({
       title: "Mock article: bread / basics",
@@ -72,7 +72,20 @@ describe("buildNote for documents", () => {
     expect(noteRelativePath(mockDocumentResult())).toBe(join("Web", "mock.example", "Mock article bread basics.md"));
     const pdf = mockDocumentResult({ kind: "pdf", document: { ...mockDocumentResult().document, kind: "pdf", title: "" } });
     expect(noteRelativePath(pdf)).toBe(join("PDF", "mock.example", "Document.md"));
-    expect(buildNote(pdf, new Date(0))).toContain("tags: [pdf, denote-web]");
+    expect(buildNote(pdf, new Date(0), true)).toContain("tags: [pdf, denote-web]");
+  });
+});
+
+describe("buildNote without the source text", () => {
+  it.each([
+    ["video", mockResult(), "later line about gardening"],
+    ["page", mockDocumentResult(), "Second paragraph about water."],
+  ])("leaves the text of a %s out and keeps the summary", (_kind, result, sourceText) => {
+    const note = buildNote(result, new Date(0), false);
+    expect(note).toContain("## Summary\n\n### TL;DR\n");
+    expect(note).not.toMatch(/^## (Transcript|Page text|Text)$/m);
+    expect(note).not.toContain(sourceText);
+    expect(note).toMatch(/summary\.\n$/);
   });
 });
 

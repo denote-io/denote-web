@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentSummarizeRequest, VideoSummarizeRequest } from "../../shared/types.ts";
 import { DEFAULT_CONFIG } from "./config.ts";
 import { countWords, documentSegments, JobManager, type PipelineDeps, validateRequest } from "./jobs.ts";
+import { createRateBook } from "./rates.ts";
 import type { VideoInfo, YtDlp } from "./ytdlp.ts";
 
 const request: VideoSummarizeRequest = {
@@ -15,6 +16,7 @@ const request: VideoSummarizeRequest = {
   language: null,
   summaryLanguage: null,
   saveToVault: true,
+  includeTranscript: true,
 };
 
 const mockDocument = {
@@ -36,6 +38,7 @@ const documentRequest: DocumentSummarizeRequest = {
   prompt: "Summarize the {{source}} {{title}} by {{channel}} in {{language}}: {{transcript}}",
   summaryLanguage: null,
   saveToVault: true,
+  includeTranscript: true,
 };
 
 const videoInfo = (tracks: Partial<Pick<VideoInfo, "manualTracks" | "autoTracks">> = {}): VideoInfo => ({
@@ -63,6 +66,7 @@ describe("validateRequest", () => {
       language: null,
       summaryLanguage: null,
       saveToVault: true,
+      includeTranscript: true,
     });
   });
 
@@ -126,6 +130,7 @@ describe("JobManager", () => {
       libraryPath: () => library,
       whisper: async () => async () => [{ start: 0, text: "whisper line" }],
       openChat: async () => ({ chat: async (prompt) => `SUMMARY OF: ${prompt}`, model: "mock-llama", contextChars: 24_000 }),
+      rates: createRateBook(),
       now: () => new Date("2026-03-04T05:06:07Z"),
       ...overrides,
       ytdlp: async () => ytdlp,
@@ -278,6 +283,61 @@ describe("JobManager", () => {
     expect(manager.get(snapshot.id)?.result?.notePath).toBeNull();
     expect(manager.get(snapshot.id)?.steps.at(-1)?.state).toBe("skipped");
     expect(await readdir(library)).toEqual([]);
+  });
+
+  it("leaves the transcript out of the note when asked, but still returns it", async () => {
+    const manager = new JobManager(makeDeps());
+    const { snapshot, done } = manager.start({ ...request, includeTranscript: false });
+    await done;
+    const result = manager.get(snapshot.id)?.result;
+    expect(await readFile(result?.notePath ?? "", "utf8")).not.toContain("## Transcript");
+    expect(result).toMatchObject({ transcript: [{ start: 0, text: "subtitle line" }] });
+  });
+
+  it("times the job and estimates the total once the model's speed is known", async () => {
+    const rates = createRateBook();
+    const estimates: (number | null)[] = [];
+    const manager: JobManager = new JobManager(
+      makeDeps({
+        rates,
+        openChat: async () => ({
+          model: "mock-llama",
+          contextChars: 24_000,
+          chat: async () => {
+            estimates.push(manager.get(current)?.estimatedTotalMs ?? null);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return "summary";
+          },
+        }),
+      }),
+    );
+    let current = "";
+    for (let run = 0; run < 2; run++) {
+      const { snapshot, done } = manager.start(request);
+      current = snapshot.id;
+      expect(snapshot.finishedAt).toBeNull();
+      await done;
+      expect(snapshot.finishedAt).toBeGreaterThanOrEqual(snapshot.startedAt + 15);
+    }
+    expect(rates.get("model:mock-llama")).toBeGreaterThan(0);
+    expect(estimates[0]).toBeNull();
+    expect(estimates[1]).toBeGreaterThanOrEqual(15);
+  });
+
+  it("learns Whisper's speed per second of audio", async () => {
+    const rates = createRateBook();
+    const manager = new JobManager(
+      makeDeps({
+        rates,
+        ytdlp: { fetchInfo: async () => videoInfo({ manualTracks: [] }) },
+        whisper: async () => async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return [{ start: 0, text: "whisper line" }];
+        },
+      }),
+    );
+    await manager.start(request).done;
+    expect((rates.get("whisper") ?? 0) * 90).toBeGreaterThanOrEqual(15);
   });
 
   it("can be cancelled while the model is working", async () => {

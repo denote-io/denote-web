@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import type { CompanionConfig, ToolStatus, TranscriptSegment, WhisperBackend } from "../../shared/types.ts";
 import { findExecutable, type Runner } from "./exec.ts";
+import { postLong } from "./http.ts";
 import { parseVtt } from "./vtt.ts";
 
 type ConcreteBackend = Exclude<WhisperBackend, "auto">;
@@ -114,15 +115,16 @@ async function transcribeViaEndpoint(
   form.set("model", whisper.model);
   form.set("response_format", "vtt");
   if (language) form.set("language", language);
-  const response = await fetch(`${whisper.endpointUrl}/v1/audio/transcriptions`, {
-    method: "POST",
-    body: form,
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
+  // Response encodes the form as multipart, boundary included.
+  const encoded = new Response(form);
+  const { status, text } = await postLong(`${whisper.endpointUrl}/v1/audio/transcriptions`, {
+    headers: { "Content-Type": encoded.headers.get("content-type") ?? "multipart/form-data" },
+    body: await encoded.bytes(),
+    timeoutMs: TIMEOUT_MS,
+    signal,
   });
-  if (!response.ok) {
-    throw new Error(`Transcription endpoint answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
-  }
-  return parseVtt(await response.text());
+  if (status < 200 || status > 299) throw new Error(`Transcription endpoint answered ${status}: ${text.slice(0, 300)}`);
+  return parseVtt(text);
 }
 
 export async function transcribe(

@@ -505,6 +505,14 @@ export function Settings({ settings, updateSettings, client, connection, onReche
           />
           Save notes to the library by default
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.includeTranscript}
+            onChange={(event) => void updateSettings({ ...settings, includeTranscript: event.target.checked })}
+          />
+          Include the transcript or page text in notes by default
+        </label>
       </section>
     </>
   );

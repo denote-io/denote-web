@@ -3,6 +3,7 @@ import { access } from "node:fs/promises";
 import { createServer } from "node:net";
 import type { CompanionConfig, LlmProvider, LlmStatus } from "../../shared/types.ts";
 import { findExecutable } from "./exec.ts";
+import { postLong } from "./http.ts";
 import {
   ANTHROPIC_DEFAULT_MODEL,
   anthropicStatus,
@@ -237,21 +238,18 @@ export function createChat(status: LlmStatus, model: string): Chat {
   const { provider, baseUrl } = status;
   return withCleanup(async (prompt, signal) => {
     const messages = [{ role: "user", content: prompt }];
-    const timeout = AbortSignal.timeout(CHAT_TIMEOUT_MS);
-    const response = await fetch(provider === "ollama" ? `${baseUrl}/api/chat` : `${baseUrl}/v1/chat/completions`, {
-      method: "POST",
+    const { status: code, text } = await postLong(provider === "ollama" ? `${baseUrl}/api/chat` : `${baseUrl}/v1/chat/completions`, {
       headers: { "Content-Type": "application/json", ...authHeaders(baseUrl) },
       body: JSON.stringify(
         provider === "ollama"
           ? { model, messages, stream: false, options: { num_ctx: 8192, temperature: 0.3 } }
           : { model, messages, stream: false, temperature: 0.3 },
       ),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      timeoutMs: CHAT_TIMEOUT_MS,
+      signal,
     });
-    if (!response.ok) {
-      throw new Error(`Model ${model} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
-    }
-    const body = (await response.json()) as {
+    if (code < 200 || code > 299) throw new Error(`Model ${model} answered ${code}: ${text.slice(0, 300)}`);
+    const body = JSON.parse(text) as {
       message?: { content?: string };
       choices?: { message?: { content?: string } }[];
     };

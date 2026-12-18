@@ -6,7 +6,7 @@ import type { PageVideo } from "../../lib/video.ts";
 import { JobProgress, SummaryResult, useJob } from "../components/Job.tsx";
 import { LanguageFields } from "../components/LanguageFields.tsx";
 import { TemplatePicker } from "../components/TemplatePicker.tsx";
-import { ExistingNotes, SaveToggle, type SummarizeProps } from "../components/SourceForm.tsx";
+import { ExistingNotes, NoteOptions, type SummarizeProps } from "../components/SourceForm.tsx";
 
 const STEP_LABELS: Record<JobStep["id"], string> = {
   metadata: "Read video",
@@ -21,6 +21,7 @@ export function SummarizeVideo({ video, ...props }: SummarizeProps & { video: Pa
   const [language, setLanguage] = useState(settings.language);
   const [summaryLanguage, setSummaryLanguage] = useState(settings.summaryLanguage);
   const [saveToVault, setSaveToVault] = useState(settings.saveToVault);
+  const [includeTranscript, setIncludeTranscript] = useState(settings.includeTranscript);
   const [existing, setExisting] = useState<LibraryEntry[]>([]);
   const connected = connection.state === "ok";
   const { job, setJob, error, setError, start } = useJob(video.id, client, connected);
@@ -49,6 +50,7 @@ export function SummarizeVideo({ video, ...props }: SummarizeProps & { video: Pa
       language: language || null,
       summaryLanguage: summaryLanguage === "video" ? null : summaryLanguage,
       saveToVault,
+      includeTranscript,
     });
   };
 
@@ -80,7 +82,14 @@ export function SummarizeVideo({ video, ...props }: SummarizeProps & { video: Pa
             onSummaryLanguage={setSummaryLanguage}
             transcript={{ value: language, onChange: setLanguage }}
           />
-          <SaveToggle checked={saveToVault} onChange={setSaveToVault} libraryPath={connection.status?.libraryPath} />
+          <NoteOptions
+            save={saveToVault}
+            onSave={setSaveToVault}
+            includeTranscript={includeTranscript}
+            onIncludeTranscript={setIncludeTranscript}
+            textLabel="transcript"
+            libraryPath={connection.status?.libraryPath}
+          />
           {error && (
             <p className="notice" data-tone="error" role="alert">
               {error}

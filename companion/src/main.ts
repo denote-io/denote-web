@@ -11,6 +11,7 @@ import { homeDir, libraryPath, loadOrCreateToken, openConfigStore } from "./conf
 import { findExecutable, run } from "./exec.ts";
 import { JobManager } from "./jobs.ts";
 import { chooseModel, contextChars, createChat, detectLlm, modelLabel, stopLlamaServer } from "./llm.ts";
+import { openRateBook } from "./rates.ts";
 import { createCompanionServer } from "./server.ts";
 import { resolveWhisper, transcribe, whisperStatus } from "./whisper.ts";
 import { createYtDlp } from "./ytdlp.ts";
@@ -102,6 +103,7 @@ async function main(args: string[]): Promise<number> {
   const jobs = new JobManager({
     config: store.get,
     libraryPath: library,
+    rates: await openRateBook(join(home, "rates.json")),
     async ytdlp() {
       const binary = await findExecutable(["yt-dlp"]);
       if (!binary) throw new Error("yt-dlp is not installed. Install it, for example: brew install yt-dlp");

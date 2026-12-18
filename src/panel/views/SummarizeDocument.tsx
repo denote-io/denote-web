@@ -6,7 +6,7 @@ import { readTab, siteOf } from "../../lib/document.ts";
 import { JobProgress, SummaryResult, useJob } from "../components/Job.tsx";
 import { LanguageFields } from "../components/LanguageFields.tsx";
 import { TemplatePicker } from "../components/TemplatePicker.tsx";
-import { ExistingNotes, SaveToggle, type SummarizeProps } from "../components/SourceForm.tsx";
+import { ExistingNotes, NoteOptions, type SummarizeProps } from "../components/SourceForm.tsx";
 
 const STEP_LABELS: Record<JobStep["id"], string> = {
   metadata: "Connect to the model",
@@ -27,6 +27,7 @@ export function SummarizeDocument({ tabId, url, title, pdf, ...props }: Props) {
   const [overrideId, setOverrideId] = useState<string | null>(null);
   const [summaryLanguage, setSummaryLanguage] = useState(settings.summaryLanguage);
   const [saveToVault, setSaveToVault] = useState(settings.saveToVault);
+  const [includeTranscript, setIncludeTranscript] = useState(settings.includeTranscript);
   const [existing, setExisting] = useState<LibraryEntry[]>([]);
   const [reading, setReading] = useState(false);
   const connected = connection.state === "ok";
@@ -62,6 +63,7 @@ export function SummarizeDocument({ tabId, url, title, pdf, ...props }: Props) {
         prompt: template.prompt,
         summaryLanguage: summaryLanguage === "video" ? null : summaryLanguage,
         saveToVault,
+        includeTranscript,
       });
     } catch (cause) {
       setError((cause as Error).message);
@@ -96,7 +98,14 @@ export function SummarizeDocument({ tabId, url, title, pdf, ...props }: Props) {
             onOverride={setOverrideId}
           />
           <LanguageFields summaryLanguage={summaryLanguage} onSummaryLanguage={setSummaryLanguage} sourceNoun={noun} />
-          <SaveToggle checked={saveToVault} onChange={setSaveToVault} libraryPath={connection.status?.libraryPath} />
+          <NoteOptions
+            save={saveToVault}
+            onSave={setSaveToVault}
+            includeTranscript={includeTranscript}
+            onIncludeTranscript={setIncludeTranscript}
+            textLabel={`${noun} text`}
+            libraryPath={connection.status?.libraryPath}
+          />
           {error && (
             <p className="notice" data-tone="error" role="alert">
               {error}

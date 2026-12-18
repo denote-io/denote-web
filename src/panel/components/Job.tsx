@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { languageName } from "../../../shared/languages.ts";
 import type { JobResult, JobSnapshot, JobStep, SummarizeRequest } from "../../../shared/types.ts";
 import type { CompanionClient } from "../../lib/companion.ts";
+import { jobTiming } from "../../lib/timing.ts";
 import { denoteLink } from "../../lib/video.ts";
 import { Markdown } from "./Markdown.tsx";
 
@@ -97,6 +98,10 @@ export function JobProgress({
           </li>
         ))}
       </ol>
+      {/* The panel polls every second, which keeps this ticking. The timer role is not announced on each tick. */}
+      <p className="meta" role="timer">
+        {jobTiming(job, Date.now())}
+      </p>
       <div className="row" style={{ marginTop: 10 }}>
         {job.state === "running" ? (
           <button type="button" className="btn btn-danger" onClick={onCancel}>

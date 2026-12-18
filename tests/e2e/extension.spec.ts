@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -175,6 +175,7 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
 
   await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
   await expect(panel.locator(".markdown strong")).toHaveText("mock summary");
+  await expect(panel.getByRole("timer")).toHaveText(/^Total time \d+:\d\d$/);
   const notePath = join(vault, "Denote Web", "YouTube", "Mock Channel", "Mock video about sourdough [mockVID0001].md");
   await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveAttribute(
     "href",
@@ -198,6 +199,36 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await panel.getByRole("button", { name: "Library" }).click();
   await panel.getByRole("searchbox", { name: "Search library" }).fill("no such words here");
   await expect(panel.getByText("No matches")).toBeVisible();
+});
+
+test("can leave the transcript out, or skip the note for a one-shot summary", async () => {
+  const folder = join(vault, "Denote Web", "YouTube", "Mock Channel");
+  const before = await readdir(folder);
+  const video = await context.newPage();
+  await video.goto(VIDEO_URL);
+  const panel = await openPanel();
+  await video.bringToFront();
+
+  // Reopening the panel shows the last job for this video.
+  await panel.getByRole("button", { name: "New summary" }).click();
+  await panel.getByLabel("Include the transcript in the note").uncheck();
+  await panel.getByRole("button", { name: "Summarize video" }).click();
+  await expect(panel.getByRole("link", { name: "Open in Denote" })).toBeVisible();
+  const added = (await readdir(folder)).filter((name) => !before.includes(name));
+  expect(added).toHaveLength(1);
+  const note = await readFile(join(folder, added[0] ?? ""), "utf8");
+  expect(note).toContain("## Summary");
+  expect(note).not.toContain("## Transcript");
+
+  await panel.getByRole("button", { name: "New summary" }).click();
+  await panel.getByLabel("Save note to library").uncheck();
+  await expect(panel.getByLabel("Include the transcript in the note")).toHaveCount(0);
+  await expect(panel.getByText("One-shot summary: it is shown here only")).toBeVisible();
+  await panel.getByRole("button", { name: "Summarize video" }).click();
+  await expect(panel.getByText("One-shot summary, not saved")).toBeVisible();
+  await expect(panel.getByText("A mock summary about bread.")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveCount(0);
+  expect(await readdir(folder)).toHaveLength(before.length + 1);
 });
 
 test("summarizes a web page and a PDF with their own forms", async () => {

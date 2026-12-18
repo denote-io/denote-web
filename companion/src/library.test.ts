@@ -14,11 +14,11 @@ describe("library", () => {
     root = await mkdtemp(join(tmpdir(), "denote-web-test-"));
     library = join(root, "vault", "YouTube");
     await mkdir(library, { recursive: true });
-    await writeNote(library, join("Mock Channel", "Gardening [abcDEF12345].md"), buildNote(mockResult(), new Date("2026-01-01T00:00:00Z")));
+    await writeNote(library, join("Mock Channel", "Gardening [abcDEF12345].md"), buildNote(mockResult(), new Date("2026-01-01T00:00:00Z"), true));
     const other = mockResult({ summary: "All about sourdough bread." });
     other.video = { ...other.video, id: "zzzDEF12345", title: "Baking basics", channel: "Other Mock" };
     other.transcript = [{ start: 0, text: "knead the dough" }];
-    await writeNote(library, join("Other Mock", "Baking [zzzDEF12345].md"), buildNote(other, new Date("2026-02-01T00:00:00Z")));
+    await writeNote(library, join("Other Mock", "Baking [zzzDEF12345].md"), buildNote(other, new Date("2026-02-01T00:00:00Z"), true));
     await writeFile(join(library, "Personal.md"), "# Not from the extension\ngardening diary\n");
     await writeFile(join(root, "secret.md"), "---\nsource: denote-web\nvideo_id: abcDEF12345\n---\nsecret\n");
   });
@@ -40,7 +40,7 @@ describe("library", () => {
 
   it("indexes pages and filters by kind and url", async () => {
     const page = mockDocumentResult();
-    await writeNote(library, join("Web", "mock.example", "Bread.md"), buildNote(page, new Date("2026-03-01T00:00:00Z")));
+    await writeNote(library, join("Web", "mock.example", "Bread.md"), buildNote(page, new Date("2026-03-01T00:00:00Z"), true));
     const [entry] = await searchLibrary(library, { kind: "page" });
     expect(entry).toMatchObject({ kind: "page", videoId: null, channel: "mock.example", url: page.document.url });
     expect(await searchLibrary(library, { url: page.document.url })).toHaveLength(1);

@@ -98,7 +98,7 @@ export function libraryPath(config: CompanionConfig, home: string): string {
   return config.vaultPath ? join(config.vaultPath, config.libraryFolder) : join(home, "library");
 }
 
-async function writePrivate(file: string, content: string): Promise<void> {
+export async function writePrivate(file: string, content: string): Promise<void> {
   const temp = `${file}.${process.pid}.tmp`;
   await writeFile(temp, content, { mode: 0o600 });
   await rename(temp, file);

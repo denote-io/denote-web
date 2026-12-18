@@ -73,8 +73,8 @@ All routes except `/health` need `Authorization: Bearer <token>`.
 | `GET /health` | Liveness and API version. |
 | `GET /status` | Tool, Whisper and model availability, library path. |
 | `GET /config`, `PUT /config` | Read or update vault, model and Whisper settings. Updates are validated and merged. |
-| `POST /jobs` | Start a job. Video: `{ kind: "video", videoId, prompt, templateName, language, summaryLanguage, saveToVault }`, `language` being the transcript language. Page or PDF: `{ kind: "document", document: { kind, url, title, site, siteUrl, author, published, language }, text, prompt, templateName, summaryLanguage, saveToVault }`, text up to 2 million characters. Returns a snapshot. |
-| `GET /jobs/:id` | Poll progress: four steps (metadata, transcript, summary, save) and the result. |
+| `POST /jobs` | Start a job. Video: `{ kind: "video", videoId, prompt, templateName, language, summaryLanguage, saveToVault, includeTranscript }`, `language` being the transcript language. Page or PDF: `{ kind: "document", document: { kind, url, title, site, siteUrl, author, published, language }, text, prompt, templateName, summaryLanguage, saveToVault, includeTranscript }`, text up to 2 million characters. Returns a snapshot. |
+| `GET /jobs/:id` | Poll progress: four steps (metadata, transcript, summary, save) the result, `startedAt`, `finishedAt` and `estimatedTotalMs` (null when unknown). |
 | `DELETE /jobs/:id` | Cancel. Running child processes and model requests are aborted. |
 | `GET /library?q=&videoId=&url=&kind=` | Search saved notes; `kind` is `video`, `page` or `pdf`. |
 | `GET /library/note?path=` | Read one note. |
@@ -94,7 +94,18 @@ All routes except `/health` need `Authorization: Bearer <token>`.
    transcript language when the summary follows the video. Oversized transcripts are
    condensed in parts first.
 6. The note is written with an exclusive create, so existing files are never
-   replaced.
+   replaced. `saveToVault: false` skips this step, and `includeTranscript: false`
+   leaves the transcript or page text out of the note.
+
+Requests to local and OpenAI-compatible models and to a transcription endpoint
+go through `postLong` (`http.ts`), not `fetch`: Node's `fetch` fails with "fetch
+failed" when response headers take more than 5 minutes, and a model that does
+not stream sends them only once the whole answer is ready. The limit is 30
+minutes per model request and 3 hours per transcription.
+
+Time estimates come from `rates.ts`: each model request and Whisper run records
+its speed (a moving average per model, in `rates.json` beside the config), and
+the job multiplies that by the work left.
 
 Each job works in its own temporary folder, removed when the job ends, whatever
 the outcome.

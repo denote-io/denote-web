@@ -42,7 +42,7 @@ export function noteRelativePath(result: JobResult): string {
 // The summary sits under "## Summary", so its own headings move one level down.
 const demoteHeadings = (summary: string) => summary.trim().replace(/^(#{1,5}) /gm, "#$1 ");
 
-function buildVideoNote(result: VideoJobResult, created: Date): string {
+function buildVideoNote(result: VideoJobResult, created: Date, includeTranscript: boolean): string {
   const { video } = result;
   const duration = formatTimestamp(video.durationSeconds);
   const frontmatter = [
@@ -79,14 +79,11 @@ function buildVideoNote(result: VideoJobResult, created: Date): string {
     "",
     demoteHeadings(result.summary),
     "",
-    "## Transcript",
-    "",
-    transcript.join("\n\n"),
-    "",
+    ...(includeTranscript ? ["## Transcript", "", transcript.join("\n\n"), ""] : []),
   ].join("\n");
 }
 
-function buildDocumentNote(result: DocumentJobResult, created: Date): string {
+function buildDocumentNote(result: DocumentJobResult, created: Date, includeTranscript: boolean): string {
   const { document } = result;
   const tag = result.kind === "pdf" ? "pdf" : "web";
   const frontmatter = [
@@ -119,15 +116,14 @@ function buildDocumentNote(result: DocumentJobResult, created: Date): string {
     "",
     demoteHeadings(result.summary),
     "",
-    result.kind === "pdf" ? "## Text" : "## Page text",
-    "",
-    result.text.trim(),
-    "",
+    ...(includeTranscript ? [result.kind === "pdf" ? "## Text" : "## Page text", "", result.text.trim(), ""] : []),
   ].join("\n");
 }
 
-export function buildNote(result: JobResult, created: Date): string {
-  return result.kind === "video" ? buildVideoNote(result, created) : buildDocumentNote(result, created);
+export function buildNote(result: JobResult, created: Date, includeTranscript: boolean): string {
+  return result.kind === "video"
+    ? buildVideoNote(result, created, includeTranscript)
+    : buildDocumentNote(result, created, includeTranscript);
 }
 
 /** Never overwrites: an existing note may hold the user's own edits. */

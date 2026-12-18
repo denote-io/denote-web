@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "./config.ts";
 import { chooseModel, cleanCompletion, createChat, detectLlm } from "./llm.ts";
 
@@ -81,6 +81,17 @@ describe("createChat", () => {
     );
     const chat = createChat({ available: true, provider: "openai", location: "local", baseUrl, models: [], detail: "" }, "mock-gguf");
     expect(await chat("p")).toBe("answer");
+  });
+
+  it("does not use fetch, which fails when an answer takes over 5 minutes", async () => {
+    const baseUrl = await mockEndpoint(() => ({ json: { choices: [{ message: { content: "late answer" } }] } }));
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+    try {
+      const chat = createChat({ available: true, provider: "openai", location: "local", baseUrl, models: [], detail: "" }, "mock-gguf");
+      expect(await chat("p")).toBe("late answer");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("surfaces errors and empty answers", async () => {
