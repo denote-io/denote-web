@@ -123,7 +123,7 @@ while you use the extension.
 | --- | --- |
 | Port | `npm run companion -- --port 47700` or `DENOTE_WEB_PORT`. Set the same port in the extension. |
 | Print the token again | `npm run companion -- token` |
-| Config location | `~/.config/denote-web` (`$XDG_CONFIG_HOME/denote-web`), or `$DENOTE_WEB_HOME`. Holds `config.json`, `token` and `rates.json` (model speeds, for time estimates), readable only by you. |
+| Config location | `~/.config/denote-web` (`$XDG_CONFIG_HOME/denote-web`), or `$DENOTE_WEB_HOME`. Holds `config.json`, `token` and `rates.json` (how long past requests took, for time estimates), readable only by you. |
 
 ## 5. Connect Denote
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callUnits, chunkSegments, summarize, summaryUnits } from "./summarize.ts";
+import { chunkSegments, summarize, summaryCalls } from "./summarize.ts";
 
 const variables = { source: "YouTube video", title: "Mock video", channel: "Mock Channel", url: "https://example.test", language: "en" };
 
@@ -11,10 +11,11 @@ describe("chunkSegments", () => {
   });
 });
 
-describe("summaryUnits", () => {
-  it("counts every part plus the final request", () => {
-    expect(summaryUnits(1000, 24_000)).toBe(callUnits(1000));
-    expect(summaryUnits(30_000, 24_000)).toBe(30_000 + 2 * callUnits(0) + callUnits(9000));
+describe("summaryCalls", () => {
+  it("lists every part plus the final request", () => {
+    expect(summaryCalls(1000, 24_000)).toEqual([1000]);
+    expect(summaryCalls(30_000, 24_000)).toEqual([24_000, 6000, 9000]);
+    expect(summaryCalls(48_000, 24_000)).toEqual([24_000, 24_000, 14_400]);
   });
 });
 
@@ -49,9 +50,9 @@ describe("summarize", () => {
         prompts.push(prompt);
         return prompt.startsWith("FINAL") ? "summary" : `notes ${prompts.length}`;
       },
-      onProgress: (detail, units) => {
+      onProgress: (detail, calls) => {
         progress.push(detail);
-        remaining.push(units);
+        remaining.push(calls.length);
       },
     });
     const final = prompts.at(-1) ?? "";
@@ -60,7 +61,7 @@ describe("summarize", () => {
     expect(final).toMatch(/^FINAL in en \(Condensed notes of the full content\)\nnotes 1/);
     expect(final).not.toContain("xxxx");
     expect(progress.at(-1)).toBe("Writing the summary");
-    expect(remaining).toEqual([...remaining].sort((a, b) => b - a));
+    expect(remaining).toEqual(prompts.map((_, index) => prompts.length - index));
   });
 
   it("refuses an empty transcript", async () => {

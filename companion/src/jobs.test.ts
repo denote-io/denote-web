@@ -319,7 +319,7 @@ describe("JobManager", () => {
       await done;
       expect(snapshot.finishedAt).toBeGreaterThanOrEqual(snapshot.startedAt + 15);
     }
-    expect(rates.get("model:mock-llama")).toBeGreaterThan(0);
+    expect(rates.estimate("model:mock-llama", [100], 0)).toBeGreaterThan(0);
     expect(estimates[0]).toBeNull();
     expect(estimates[1]).toBeGreaterThanOrEqual(15);
   });
@@ -337,7 +337,7 @@ describe("JobManager", () => {
       }),
     );
     await manager.start(request).done;
-    expect((rates.get("whisper") ?? 0) * 90).toBeGreaterThanOrEqual(15);
+    expect(rates.estimate("whisper", [90], 0)).toBeGreaterThanOrEqual(15);
   });
 
   it("can be cancelled while the model is working", async () => {

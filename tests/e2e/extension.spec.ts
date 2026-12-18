@@ -147,6 +147,9 @@ test("pairs, summarizes the current video, saves it and finds it in the library"
   await video.goto(VIDEO_URL);
 
   const panel = await openPanel("#settings");
+  // Not the default port: a real companion may be running there.
+  await panel.getByLabel("Port").fill(String(await freePort()));
+  await panel.getByRole("button", { name: "Save and connect" }).click();
   await expect(panel.getByRole("status").first()).toHaveText("Companion offline");
   await expect(panel.getByRole("alert")).toContainText("npm run companion");
 

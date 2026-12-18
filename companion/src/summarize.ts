@@ -19,20 +19,17 @@ export function chunkSegments(segments: TranscriptSegment[], maxChars: number): 
   return chunks;
 }
 
-/** Answering costs time even for a tiny prompt; this is that cost, in characters of input. */
-const CALL_BASE_UNITS = 4000;
 /** Condensed notes are usually around a third of the original. */
 const CONDENSED_RATIO = 0.3;
 
-/** Size of one model call, the unit job time estimates are made in. */
-export const callUnits = (chars: number) => chars + CALL_BASE_UNITS;
+const finalSize = (chars: number, contextChars: number) => Math.min(contextChars, chars * CONDENSED_RATIO);
 
-const finalUnits = (chars: number, contextChars: number) => callUnits(Math.min(contextChars, chars * CONDENSED_RATIO));
-
-/** Expected size of all model calls for content of this length. */
-export function summaryUnits(chars: number, contextChars: number): number {
-  const parts = Math.ceil(chars / contextChars);
-  return parts <= 1 ? callUnits(chars) : chars + parts * callUnits(0) + finalUnits(chars, contextChars);
+/** Expected size in characters of every model call for content of this length. */
+export function summaryCalls(chars: number, contextChars: number): number[] {
+  if (chars <= contextChars) return [chars];
+  const full = Math.floor(chars / contextChars);
+  const rest = chars - full * contextChars;
+  return [...Array<number>(full).fill(contextChars), ...(rest > 0 ? [rest] : []), finalSize(chars, contextChars)];
 }
 
 const condensePrompt = (part: number, total: number, source: string, title: string, text: string) =>
@@ -50,8 +47,8 @@ export interface SummarizeInput {
   contextChars: number;
   chat: Chat;
   signal?: AbortSignal;
-  /** `remainingUnits` is the expected size of the model calls still to make, this one included. */
-  onProgress?: (detail: string, remainingUnits: number) => void;
+  /** `remainingCalls` holds the expected size in characters of each model call still to make, this one included. */
+  onProgress?: (detail: string, remainingCalls: number[]) => void;
 }
 
 /** Long content is condensed part by part first so it fits the model's context. */
@@ -66,19 +63,17 @@ export async function summarize(input: SummarizeInput): Promise<string> {
     const parts = round === 0 ? chunks : chunkSegments([{ start: 0, text: transcript }], contextChars);
     if (parts.length === 1) break;
     for (const [index, part] of parts.entries()) {
-      const left = parts.slice(index);
-      const leftChars = left.reduce((total, { length }) => total + length, 0);
       const allChars = parts.reduce((total, { length }) => total + length, 0);
-      input.onProgress?.(
-        `Condensing part ${index + 1} of ${parts.length}`,
-        leftChars + left.length * callUnits(0) + finalUnits(allChars, contextChars),
-      );
+      input.onProgress?.(`Condensing part ${index + 1} of ${parts.length}`, [
+        ...parts.slice(index).map(({ length }) => length),
+        finalSize(allChars, contextChars),
+      ]);
       notes.push(await chat(condensePrompt(index + 1, parts.length, variables.source, variables.title, part), signal));
     }
     transcript = `(Condensed notes of the full content)\n${notes.join("\n\n")}`;
     if (transcript.length <= contextChars) break;
   }
 
-  input.onProgress?.("Writing the summary", callUnits(transcript.length));
+  input.onProgress?.("Writing the summary", [transcript.length]);
   return chat(renderTemplate(input.prompt, { ...variables, transcript }), signal);
 }

@@ -22,7 +22,7 @@ import { isVideoId } from "../../shared/youtube.ts";
 import type { Chat } from "./llm.ts";
 import { buildNote, noteRelativePath, writeNote } from "./note.ts";
 import type { RateBook } from "./rates.ts";
-import { callUnits, summarize, summaryUnits } from "./summarize.ts";
+import { summarize, summaryCalls } from "./summarize.ts";
 import { pickSubtitleTrack, type YtDlp } from "./ytdlp.ts";
 
 export type AudioTranscriber = (
@@ -51,8 +51,12 @@ const MAX_DOCUMENT_CHARS = 2_000_000;
 const MAX_KEPT_JOBS = 20;
 /** Average speech, to guess a transcript's length before it exists. */
 const SPOKEN_CHARS_PER_SECOND = 15;
-const WHISPER_RATE = "whisper";
+/** Answering costs time even for a tiny prompt: until measured, as much as reading this many characters. */
+const CALL_FIXED_CHARS = 24_000;
 const modelRate = (model: string) => `model:${model}`;
+const modelWork = (model: string, sizes: number[]): Work => ({ rate: modelRate(model), sizes, fixedSize: CALL_FIXED_CHARS });
+const WHISPER_RATE = "whisper";
+const whisperWork = (seconds: number): Work => ({ rate: WHISPER_RATE, sizes: [seconds], fixedSize: 0 });
 const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 type Raw = Record<string, unknown>;
@@ -137,8 +141,13 @@ export function documentSegments(text: string): TranscriptSegment[] {
 export const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 type StepUpdate = (id: JobStepId, state: JobStepState, detail?: string) => void;
-/** Work still to do: [rate name, units]. */
-type Estimate = (...work: [rate: string, units: number][]) => void;
+/** Work still to do, as the sizes of its pieces. See `RateBook.estimate`. */
+interface Work {
+  rate: string;
+  sizes: number[];
+  fixedSize: number;
+}
+type Estimate = (...work: Work[]) => void;
 
 interface Job {
   snapshot: JobSnapshot;
@@ -198,10 +207,10 @@ export class JobManager {
     };
     const estimate: Estimate = (...work) => {
       let total = Date.now() - snapshot.startedAt;
-      for (const [name, units] of work) {
-        const rate = this.#deps.rates.get(name);
-        if (rate === null) return;
-        total += rate * units;
+      for (const { rate, sizes, fixedSize } of work) {
+        const expected = this.#deps.rates.estimate(rate, sizes, fixedSize);
+        if (expected === null) return;
+        total += expected;
       }
       snapshot.estimatedTotalMs = Math.round(total);
     };
@@ -258,7 +267,7 @@ export class JobManager {
     const chat: Chat = async (text, chatSignal) => {
       const started = Date.now();
       const answer = await opened.chat(text, chatSignal);
-      this.#deps.rates.record(modelRate(model), callUnits(text.length), Date.now() - started);
+      this.#deps.rates.record(modelRate(model), text.length, Date.now() - started);
       return answer;
     };
     step("summary", "running", `Summarizing with ${model}`);
@@ -269,9 +278,9 @@ export class JobManager {
       contextChars,
       chat,
       signal,
-      onProgress: (detail, remainingUnits) => {
+      onProgress: (detail, remainingCalls) => {
         step("summary", "running", `${detail} (${model})`);
-        estimate([modelRate(model), remainingUnits]);
+        estimate(modelWork(model, remainingCalls));
       },
     });
     step("summary", "done", model);
@@ -337,10 +346,7 @@ export class JobManager {
     const opened = await this.#deps.openChat(signal);
     step("metadata", "done", info.video.title);
     const seconds = info.video.durationSeconds;
-    const expectedSummary: [string, number] = [
-      modelRate(opened.model),
-      summaryUnits(seconds * SPOKEN_CHARS_PER_SECOND, opened.contextChars),
-    ];
+    const expectedSummary = modelWork(opened.model, summaryCalls(seconds * SPOKEN_CHARS_PER_SECOND, opened.contextChars));
 
     let segments: TranscriptSegment[] = [];
     let transcriptSource: TranscriptSource = "whisper";
@@ -365,7 +371,7 @@ export class JobManager {
       const wav = await ytdlp.downloadAudio(request.videoId, dir, signal);
       step("transcript", "running", "Transcribing with Whisper (this can take a while)");
       // Telling Whisper the spoken language is more reliable than letting it guess.
-      estimate([WHISPER_RATE, seconds], expectedSummary);
+      estimate(whisperWork(seconds), expectedSummary);
       const started = Date.now();
       segments = await transcribeAudio(wav, request.language ?? info.video.language, dir, signal);
       this.#deps.rates.record(WHISPER_RATE, seconds, Date.now() - started);

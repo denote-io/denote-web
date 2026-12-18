@@ -104,8 +104,11 @@ not stream sends them only once the whole answer is ready. The limit is 30
 minutes per model request and 3 hours per transcription.
 
 Time estimates come from `rates.ts`: each model request and Whisper run records
-its speed (a moving average per model, in `rates.json` beside the config), and
-the job multiplies that by the work left.
+its size and duration (the last 12 per model, in `rates.json` beside the
+config). A line fitted through them gives the time of each request left. Local
+reasoning models spend most of a request thinking, whatever the length of the
+text, so every request has a fixed cost, and size is ignored when the
+measurements show no link to it.
 
 Each job works in its own temporary folder, removed when the job ends, whatever
 the outcome.
