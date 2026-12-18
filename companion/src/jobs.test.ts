@@ -160,7 +160,7 @@ describe("JobManager", () => {
       summaryLanguage: "en",
     });
     const notePath = finished?.result?.notePath ?? "";
-    expect(notePath).toBe(join(library, "YouTube", "Mock Channel", "Mock video [abcDEF12345].md"));
+    expect(notePath).toBe(join(library, "youtube", "mockchannel", "mock-video-abcDEF12345-.md"));
     expect(await readFile(notePath, "utf8")).toContain("transcript_source: subtitles");
     await expect(readdir(tempDirs[0] ?? "")).rejects.toThrow();
   });
@@ -180,7 +180,7 @@ describe("JobManager", () => {
       summary: "SUMMARY OF: Summarize the web page Mock post by Mock Author in Italian: Para one about flour. Para two about water.",
     });
     const notePath = finished?.result?.notePath ?? "";
-    expect(notePath).toBe(join(library, "Web", "mock.example", "Mock post.md"));
+    expect(notePath).toBe(join(library, "pages", "mock.example", "post-mock-post-.md"));
     const note = await readFile(notePath, "utf8");
     expect(note).toContain("kind: page");
     expect(note).toContain("## Page text\n\nPara one about flour.\n\nPara two about water.");

@@ -19,8 +19,6 @@ describe("normalizeConfig", () => {
 
   it.each([
     [{ vaultPath: "relative/vault" }, /absolute/],
-    [{ libraryFolder: "../outside" }, /inside the vault/],
-    [{ libraryFolder: "/abs" }, /inside the vault/],
     [{ llm: { provider: "cloud" } }, /llm.provider/],
     [{ llm: { baseUrl: "file:///etc/passwd" } }, /http or https/],
     [{ llm: { contextChars: 10 } }, /contextChars/],
@@ -39,7 +37,7 @@ describe("paths", () => {
 
   it("puts the library in the vault when one is set", () => {
     expect(libraryPath(DEFAULT_CONFIG, "/mock/home")).toBe(join("/mock/home", "library"));
-    expect(libraryPath({ ...DEFAULT_CONFIG, vaultPath: "/mock/vault" }, "/mock/home")).toBe(join("/mock/vault", "Denote Web"));
+    expect(libraryPath({ ...DEFAULT_CONFIG, vaultPath: "/mock/vault" }, "/mock/home")).toBe(join("/mock/vault", "denote-web"));
   });
 });
 
@@ -53,8 +51,8 @@ describe("store", () => {
   it("persists updates and keeps the previous config on invalid input", async () => {
     const store = await openConfigStore(home);
     await store.update({ vaultPath: "/mock/vault" });
-    await expect(store.update({ libraryFolder: "../x" })).rejects.toThrow(/inside the vault/);
-    expect(store.get().libraryFolder).toBe("Denote Web");
+    await expect(store.update({ vaultPath: "relative" })).rejects.toThrow(/absolute/);
+    expect(store.get().vaultPath).toBe("/mock/vault");
     expect((await openConfigStore(home)).get().vaultPath).toBe("/mock/vault");
   });
 

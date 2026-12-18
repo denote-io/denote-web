@@ -211,19 +211,12 @@ export function Settings({ settings, updateSettings, client, connection, onReche
       {config && (
         <section className="section">
           <h2 className="section-title">Denote vault</h2>
-          <Field label="Vault folder" hint="(absolute path; empty keeps notes in the companion's own library)">
+          <Field label="Vault folder" hint="(absolute path; notes go in its denote-web folder; empty keeps them in the companion's own library)">
             <input
               className="input"
               value={config.vaultPath}
               placeholder="/Users/you/Notes"
               onChange={(event) => setConfig({ ...config, vaultPath: event.target.value })}
-            />
-          </Field>
-          <Field label="Folder inside the vault">
-            <input
-              className="input"
-              value={config.libraryFolder}
-              onChange={(event) => setConfig({ ...config, libraryFolder: event.target.value })}
             />
           </Field>
 

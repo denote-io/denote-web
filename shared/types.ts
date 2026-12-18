@@ -121,7 +121,6 @@ export type WhisperBackend = "auto" | "whisper-cpp" | "openai-whisper" | "mlx-wh
 
 export interface CompanionConfig {
   vaultPath: string;
-  libraryFolder: string;
   llm: {
     provider: LlmProvider;
     baseUrl: string;

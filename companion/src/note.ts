@@ -8,35 +8,56 @@ export const NOTE_SOURCE = "denote-web";
 
 const yamlString = (value: string) => JSON.stringify(value);
 
-export function safeName(value: string, fallback: string): string {
-  const cleaned = value
-    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*#^[\]]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^\.+|[. ]+$/g, "")
-    .slice(0, 100)
-    .trim();
-  return cleaned || fallback;
+const MAX_SLUG_BYTES = 100;
+
+/** Lowercase words joined by dashes, for file and folder names. Empty when nothing usable is left. */
+export function slug(value: string): string {
+  const dashed = value
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-/, "");
+  let short = "";
+  for (const char of dashed) {
+    if (Buffer.byteLength(short + char) > MAX_SLUG_BYTES) break;
+    short += char;
+  }
+  return short.replace(/-$/, "");
 }
 
-/** Top-level folders inside the library, one per kind of source. */
-export const KIND_FOLDERS = { video: "YouTube", page: "Web", pdf: "PDF" } as const;
+/** Folders inside the library. PDFs are filed with pages, by the site they come from. */
+export const KIND_FOLDERS = { video: "youtube", page: "pages", pdf: "pages" } as const;
+
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
+/** https://www.youtube.com/@MockChannel gives "mockchannel". */
+function channelFolder(channel: string, channelUrl: string): string {
+  const handle = channelUrl.replace(/[?#].*$/, "").split("/").filter(Boolean).at(-1) ?? "";
+  return slug(decoded(handle)) || slug(channel) || "unknown-channel";
+}
 
 export function noteRelativePath(result: JobResult): string {
   if (result.kind === "video") {
     const { video } = result;
-    return join(
-      KIND_FOLDERS.video,
-      safeName(video.channel, "Unknown channel"),
-      `${safeName(video.title, "Video")} [${video.id}].md`,
-    );
+    const name = [slug(video.title), video.id].filter(Boolean).join("-");
+    return join(KIND_FOLDERS.video, channelFolder(video.channel, video.channelUrl), `${name}-.md`);
   }
   const { document } = result;
-  return join(
-    KIND_FOLDERS[result.kind],
-    safeName(document.site, "Unknown site"),
-    `${safeName(document.title, result.kind === "pdf" ? "Document" : "Page")}.md`,
-  );
+  const url = new URL(document.url);
+  // Only the file name of a local file: its folders say nothing about the content.
+  const path = url.protocol === "file:" ? url.pathname.split("/").at(-1) ?? "" : url.pathname;
+  const title = document.title === document.site ? "" : slug(document.title);
+  const name = [slug(decoded(path)), title || "summary"].filter(Boolean).join("-");
+  return join(KIND_FOLDERS[result.kind], url.host.toLowerCase().replace(/[^a-z0-9.-]+/g, "-") || "local-files", `${name}-.md`);
 }
 
 // The summary sits under "## Summary", so its own headings move one level down.
@@ -131,7 +152,7 @@ export async function writeNote(libraryPath: string, relativePath: string, markd
   const base = join(libraryPath, relativePath);
   await mkdir(dirname(base), { recursive: true });
   for (let attempt = 1; attempt <= 200; attempt++) {
-    const target = attempt === 1 ? base : base.replace(/\.md$/, ` (${attempt}).md`);
+    const target = attempt === 1 ? base : base.replace(/-?\.md$/, `-${attempt}.md`);
     try {
       await writeFile(target, markdown, { flag: "wx" });
       return target;

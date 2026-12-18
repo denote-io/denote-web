@@ -23,11 +23,17 @@ from Denote:
 
 | Source | Note |
 | --- | --- |
-| Video | `<vault>/<folder>/YouTube/<channel>/<title> [<video id>].md`, summary and timestamped transcript |
-| Page | `<vault>/<folder>/Web/<site>/<title>.md`, summary and page text |
-| PDF | `<vault>/<folder>/PDF/<site>/<title>.md`, summary and PDF text |
+| Video | `<vault>/denote-web/youtube/<channel>/<title>-<video id>-.md`, summary and timestamped transcript |
+| Page | `<vault>/denote-web/pages/<host>/<page path>-<title>-.md`, summary and page text |
+| PDF | Same as a page, summary and PDF text |
 
-`<folder>` is **Folder inside the vault** in Settings (default `Denote Web`).
+`<vault>` is **Vault folder** in Settings. Folder names never contain spaces or
+capital letters: `<channel>` is the handle from the channel's URL, and each
+subdomain is its own `<host>`. Titles and paths are lowercase with dashes. A page
+without a title ends in `summary` instead.
+
+Notes saved by earlier versions stay where they are, in `Denote Web`. Move them
+into `denote-web` to see them in the library.
 
 The project has two parts:
 
@@ -174,7 +180,7 @@ Two checkboxes in the panel decide what is saved; their defaults are in
 | **Include the transcript in the note** (or page text, PDF text) | The note holds only the summary. The library can then no longer find it by words of the transcript. |
 
 Notes are never overwritten: summarizing the same source again creates
-`... (2).md`, so your edits are safe.
+`...-2.md`, so your edits are safe.
 
 ## Development
 

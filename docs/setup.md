@@ -130,8 +130,8 @@ while you use the extension.
 In the extension's **Settings**:
 
 - **Vault folder**: the absolute path of the folder you open in Denote.
-- **Folder inside the vault**: where notes go, `Denote Web` by default, with
-  `YouTube`, `Web` and `PDF` subfolders.
+  Notes go in its `denote-web` folder, under `youtube` and `pages` (web pages
+  and PDFs).
 
 With no vault set, notes are kept in `<config location>/library`.
 
