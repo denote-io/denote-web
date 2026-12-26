@@ -36,7 +36,7 @@ store; users still install it from this repository ([install](install.md)).
    The zip is reproducible: the same build gives the same bytes. CI attaches it
    to every run as the `denote-web-extension` artifact.
 3. Before uploading, load `dist/` unpacked ([install](install.md)) and try a
-   video, a page and a PDF.
+   video, a page, a PDF and the read-later queue.
 
 ## 3. Store listing
 
@@ -59,26 +59,32 @@ The dashboard asks for these. They must match the extension's behavior and the
 
 **Single purpose**
 
-> Summarize the YouTube video, web page or PDF open in the current tab and save
-> the summary as a Markdown note in the user's Denote vault.
+> Bring the YouTube video, web page or PDF open in the current tab into the
+> user's Denote vault: summarize it into a Markdown note now, or keep it in a
+> read-later queue that the user can save as a note.
 
 **Permission justifications**
 
 | Permission | Justification |
 | --- | --- |
 | `sidePanel` | The whole interface is a side panel next to the page. |
-| `storage` | Keeps the user's settings and templates on this computer, and the running job while the panel is closed. |
+| `storage` | Keeps the user's settings, templates and read-later queue on this computer, and the running job while the panel is closed. |
 | `scripting` | When the user presses Summarize on a page, reads that tab's HTML once to extract the article text. Nothing stays injected. |
 | `https://www.youtube.com/*`, `https://m.youtube.com/*`, `https://music.youtube.com/*` | Reads the open video's title and channel from YouTube's oEmbed endpoint. |
 | `http://127.0.0.1/*` | Talks to the companion, the user's local service that transcribes and writes notes. |
-| Optional `https://*/*`, `http://*/*`, `file:///*` | Asked at runtime, only when the user wants to summarize a page or PDF; needed to read the tab the user chose. |
+| Optional `https://*/*`, `http://*/*`, `file:///*` | Asked at runtime, only when the user wants to summarize a page or PDF or add it to the read-later queue; needed to read the tab the user chose, whose address Chrome hides from the extension until then. |
 
 **Remote code:** No. All code, including the pdf.js worker, is in the package.
 
 **Data use:** declare **Website content** (the page, PDF or transcript text,
 sent to the local companion and, only when the user picks a cloud model, to that
-provider). Certify that data is not sold, not used for unrelated purposes and
-not used for creditworthiness.
+provider) and **Web history** (the read-later queue: the address, title and time
+added of pages the user chose, kept in the extension's local storage and sent to
+the local companion only when the user saves the queue to the vault). Data kept
+only on the user's device is disclosed too
+([User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)).
+Certify that data is not sold, not used for unrelated purposes and not used for
+creditworthiness.
 
 Broad host access makes review take longer. Leaving it optional, asked only
 when needed, is what the policies expect.

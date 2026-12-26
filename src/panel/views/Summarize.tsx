@@ -1,6 +1,5 @@
-import { READ_ORIGINS } from "../../lib/document.ts";
 import type { Connection } from "../App.tsx";
-import type { SummarizeProps } from "../components/SourceForm.tsx";
+import { AllowReadingButton, type SummarizeProps } from "../components/SourceForm.tsx";
 import type { ActiveSource } from "../useActiveSource.ts";
 import { SummarizeDocument } from "./SummarizeDocument.tsx";
 import { SummarizeVideo } from "./SummarizeVideo.tsx";
@@ -47,17 +46,7 @@ export function Summarize({
       <div className="empty">
         <p className="empty-title">Allow Denote to read pages</p>
         <p>Chrome asks once. Denote reads a page only when you press Summarize, and nothing leaves this computer unless you chose a cloud model.</p>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() =>
-            void chrome.permissions.request({ origins: READ_ORIGINS }).catch((error: Error) =>
-              console.error("[denote-web] Permission request failed:", error),
-            )
-          }
-        >
-          Allow reading pages
-        </button>
+        <AllowReadingButton />
       </div>
     );
   }

@@ -1,6 +1,6 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { LibraryEntry, LibraryNote, SourceKind } from "../../../shared/types.ts";
+import { KIND_LABELS, type LibraryEntry, type LibraryNote, type SourceKind } from "../../../shared/types.ts";
 import type { CompanionClient } from "../../lib/companion.ts";
 import { denoteLink } from "../../lib/video.ts";
 import type { Connection } from "../App.tsx";
@@ -14,8 +14,6 @@ interface Props {
 }
 
 type OpenNote = LibraryNote & { absolutePath: string };
-
-const KIND_LABELS: Record<SourceKind, string> = { video: "Video", page: "Page", pdf: "PDF" };
 
 function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\n[\s\S]*?\n---\n?/, "");

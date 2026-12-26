@@ -73,15 +73,16 @@ npm run build
 ```
 
 Then press the reload arrow on the Denote Web card in `chrome://extensions`, and
-restart the companion. Settings, templates and notes are kept.
+restart the companion. Settings, templates, the read-later queue and notes are
+kept.
 
 While working on the code, `npm run dev` rebuilds `dist/` on every change; you
 still reload the extension card to pick up the new build.
 
 ## Uninstall
 
-1. Remove Denote Web in `chrome://extensions`. This deletes its settings and
-   templates.
+1. Remove Denote Web in `chrome://extensions`. This deletes its settings,
+   templates and read-later queue.
 2. Stop the companion and delete its config folder, `~/.config/denote-web`
    (or `$XDG_CONFIG_HOME/denote-web`, or `$DENOTE_WEB_HOME`).
 3. Notes in your vault are yours and stay where they are.

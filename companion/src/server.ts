@@ -9,6 +9,8 @@ import {
 import { ConfigError } from "./config.ts";
 import { type JobManager, RequestError, validateRequest } from "./jobs.ts";
 import { getNote, LibraryAccessError, searchLibrary } from "./library.ts";
+import { writeNote } from "./note.ts";
+import { buildQueueNote, queueNotePath, validateQueue } from "./read-later.ts";
 
 export interface ServerDeps {
   token: string;
@@ -17,6 +19,7 @@ export interface ServerDeps {
   updateConfig: (input: unknown) => Promise<CompanionConfig>;
   libraryPath: () => string;
   status: () => Promise<CompanionStatus>;
+  now?: () => Date;
 }
 
 class HttpError extends Error {
@@ -30,6 +33,8 @@ class HttpError extends Error {
 const MAX_BODY_BYTES = 256 * 1024;
 /** Jobs can carry the full text of a long page or PDF. */
 const MAX_JOB_BODY_BYTES = 12 * 1024 * 1024;
+/** A full read-later queue of long addresses. */
+const MAX_QUEUE_BODY_BYTES = 4 * 1024 * 1024;
 
 function parseKind(value: string | null): SourceKind | undefined {
   if (!value) return undefined;
@@ -103,6 +108,12 @@ export function createCompanionServer(deps: ServerDeps): Server {
     }
     if (method === "GET" && path === "/library/note") {
       return ok(await getNote(deps.libraryPath(), url.searchParams.get("path") ?? ""));
+    }
+    if (method === "POST" && path === "/library/read-later") {
+      const items = validateQueue(await readJson(request, MAX_QUEUE_BODY_BYTES));
+      const created = deps.now?.() ?? new Date();
+      const notePath = await writeNote(deps.libraryPath(), queueNotePath(created), buildQueueNote(items, created));
+      return ok({ notePath }, 201);
     }
     throw new HttpError(404, `No route for ${method} ${path}.`);
   };
