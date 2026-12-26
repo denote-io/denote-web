@@ -156,6 +156,7 @@ a {
   background: transparent;
   color: var(--muted);
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 150ms ease-out, background 150ms ease-out;
 }
@@ -172,6 +173,24 @@ a {
 
 .tab:focus-visible {
   outline-offset: -3px;
+}
+
+/* Four tabs need about 400px as they are, and Chrome lets the side panel go narrower. */
+@media (max-width: 410px) {
+  .tab {
+    gap: 5px;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 350px) {
+  .tab {
+    padding: 0 10px;
+  }
+
+  .tab svg {
+    display: none;
+  }
 }
 
 .view {
@@ -467,6 +486,64 @@ a {
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.queue-actions {
+  margin-bottom: 4px;
+}
+
+.queue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.queue-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+.queue-check input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.queue-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.queue-link {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.queue-link:hover {
+  text-decoration: underline;
+}
+
+.queue-item[data-read="true"] .queue-link {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.queue-item .btn {
+  flex: none;
+  min-width: 30px;
+  padding: 0 7px;
 }
 
 .empty {

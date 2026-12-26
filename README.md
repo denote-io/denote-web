@@ -2,7 +2,8 @@
 
 A Google Chrome extension that summarizes the YouTube video, web page or PDF
 you are looking at and saves the summary as Markdown in your
-[Denote](https://github.com/denote-io/denote) vault.
+[Denote](https://github.com/denote-io/denote) vault. It also keeps a
+[read-later queue](#read-later) of tabs for when you have no time now.
 
 By default everything runs on your computer: subtitles come from `yt-dlp`,
 missing subtitles are transcribed by a local Whisper, and the summary is written
@@ -183,6 +184,38 @@ Two checkboxes in the panel decide what is saved; their defaults are in
 Notes are never overwritten: summarizing the same source again creates
 `...-2.md`, so your edits are safe.
 
+## Read later
+
+The **Read later** tab keeps a queue of pages for when you have time. **Add to
+read later** stores the video, page or PDF open in the current tab: its address,
+title, kind and the time you added it. A page is kept once: every link to the
+same YouTube video counts as that video, and a link to a place inside a page
+(`...#section`) counts as that page.
+
+| In the queue | What it does |
+| --- | --- |
+| Title | Opens the page in a new tab and marks it read. |
+| Checkbox | Marks the page read or unread. Unread pages come first, newest first. |
+| **Summarize** | Opens the page unless it is the current tab, marks it read and shows the **Summarize** form for it. The summary starts when you press the button there. |
+| **Remove** | Takes the page out of the queue. |
+| **Clear read** | Removes every read page. |
+| **Save queue to vault** | Writes the queue as a checklist note, `<vault>/denote-web/read-later/read-later-<date>.md`. |
+
+The queue holds up to 500 pages and lives in Chrome's storage for this
+extension, on this computer. It reaches the companion, and your vault, only when
+you press **Save queue to vault**.
+
+The saved note is a copy of the queue at that moment: pages to read are `- [ ]`
+tasks, read ones are `- [x]`. Ticking a task in Denote does not change the queue
+in Chrome. Saving again on the same day writes `...-2.md` and leaves the first
+note as it is. The Library tab lists summaries only; find this note in Denote,
+also by its `#read-later` tag.
+
+Chrome shows the extension a tab's address only on sites it may read. Pages
+other than YouTube videos therefore need **Allow reading pages** first, the same
+permission summaries use. Chrome's own pages (`chrome://`, the Web Store) and
+YouTube pages without a video cannot be added.
+
 ## Development
 
 | Command | Purpose |
@@ -211,6 +244,10 @@ Design and security notes: [docs/architecture.md](docs/architecture.md).
   settings say so next to the provider.
 - `yt-dlp` contacts YouTube to read the video, as your browser does. PDFs are
   downloaded by the extension with your browser's cookies, like opening them.
+- The read-later queue (address, title, kind, time added and read state of the
+  pages you add) stays in Chrome's storage for this extension. It reaches the
+  companion only when you press **Save queue to vault**, which writes it as a
+  note in your vault. Nothing else receives it.
 
 Full policy: <https://denote.synctune.it/privacy> (source: [docs/privacy.md](docs/privacy.md)).
 

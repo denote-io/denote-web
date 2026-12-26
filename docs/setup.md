@@ -130,8 +130,8 @@ while you use the extension.
 In the extension's **Settings**:
 
 - **Vault folder**: the absolute path of the folder you open in Denote.
-  Notes go in its `denote-web` folder, under `youtube` and `pages` (web pages
-  and PDFs).
+  Notes go in its `denote-web` folder, under `youtube`, `pages` (web pages
+  and PDFs) and `read-later` (the queue, when you save it).
 
 With no vault set, notes are kept in `<config location>/library`.
 
@@ -145,6 +145,8 @@ With no vault set, notes are kept in `<config location>/library`.
 | The panel says "Open a video" | YouTube pages always use video mode; open a video (`/watch`, `/shorts`, `/live`, `youtu.be`). |
 | "Allow Denote to read pages" | Chrome hides other sites' addresses until you allow it. Press **Allow reading pages**. |
 | A local PDF fails to open | Turn on **Allow access to file URLs** for Denote Web in `chrome://extensions`. |
+| Read later says "Chrome hides this tab's address" | Press **Allow reading pages**. Browser pages (`chrome://`, the Web Store) stay hidden and cannot be added. |
+| "The queue is full" | The read-later queue holds 500 pages. Press **Clear read**, or remove some. |
 | "This PDF has no text layer" | The PDF is a scan. Run OCR on it first (for example `ocrmypdf`). |
 | "No local model found" | Start Ollama or another endpoint, or set a `.gguf` path. Run `npm run doctor`. |
 | "Claude Code is not installed" (or Codex, Gemini) | Install the CLI so the companion's `PATH` finds it, sign in once, then restart the companion. |

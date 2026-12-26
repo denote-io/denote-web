@@ -48,8 +48,9 @@ export function useActiveSource(): ActiveSource {
         console.error("[denote-web] Could not read the active tab:", error);
       }
     };
-    const onUpdated = (_tabId: number, change: { url?: string; title?: string }) => {
-      if (change.url !== undefined || change.title !== undefined) void refresh();
+    // A tab that moves to a site the extension may not read reports a new status only, never an address or a title.
+    const onUpdated = (_tabId: number, change: { url?: string; title?: string; status?: string }) => {
+      if (change.url !== undefined || change.title !== undefined || change.status !== undefined) void refresh();
     };
     const onActivated = () => void refresh();
     const onPermissions = () => void refresh();

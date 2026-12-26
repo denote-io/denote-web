@@ -271,3 +271,133 @@ test("summarizes a web page and a PDF with their own forms", async () => {
   await expect(panel.getByRole("button", { name: /Mock Rye Paper/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: /Mock focaccia article/ })).toHaveCount(0);
 });
+
+test("keeps a read-later queue of tabs, in the browser until it is saved to the vault", async () => {
+  const articleUrl = `${llmUrl}/article`;
+  const pdfUrl = `${llmUrl}/papers/mock-paper.pdf`;
+  const tab = await context.newPage();
+  await tab.goto(articleUrl);
+  const panel = await openPanel("#read-later");
+  const rows = panel.getByRole("listitem").getByRole("link");
+  const add = panel.getByRole("button", { name: "Add to read later" });
+  const queued = panel.getByRole("button", { name: "Remove from read later" });
+  const save = panel.getByRole("button", { name: "Save queue to vault" });
+  const clear = panel.getByRole("button", { name: "Clear read" });
+  const mark = (title: string) => panel.getByRole("checkbox", { name: `Mark ${title} as read` });
+  const thisTab = (kind: string) => panel.getByText(kind, { exact: true });
+
+  // The panel itself is the active tab here, like any page Chrome keeps to itself.
+  await expect(panel.getByText("This tab cannot be added. Open a video, web page or PDF.")).toBeVisible();
+  await expect(panel.getByText("Nothing to read later")).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await expect(clear).toBeDisabled();
+
+  await tab.bringToFront();
+  await expect(thisTab("Page · 127.0.0.1")).toBeVisible();
+  await add.click();
+  await expect(panel.getByText("Added to read later.")).toBeVisible();
+  await expect(rows).toHaveText(["Mock focaccia article"]);
+
+  // A place inside the same page is the same page.
+  await tab.goto(`${articleUrl}#dough`);
+  await expect(queued).toBeVisible();
+  await expect(add).toHaveCount(0);
+
+  await tab.goto(pdfUrl);
+  await expect(thisTab("PDF · 127.0.0.1")).toBeVisible();
+  await add.click();
+  await tab.goto(VIDEO_URL);
+  await expect(thisTab("Video · youtube.com")).toBeVisible();
+  await expect(panel.getByText("Mock video about sourdough")).toBeVisible();
+  await add.click();
+  await expect(rows).toHaveText(["Mock video about sourdough", "mock-paper.pdf", "Mock focaccia article"]);
+  await expect(panel.getByRole("heading", { name: "Queue · 3 to read" })).toBeVisible();
+
+  await tab.goto("https://www.youtube.com/");
+  await expect(panel.getByText("On YouTube only videos can be added. Open a video.")).toBeVisible();
+  // Chrome shows the extension an address only on sites it may read, and it was never allowed this one.
+  await tab.goto(articleUrl.replace("127.0.0.1", "localhost"));
+  await expect(panel.getByText("Chrome hides this tab's address from Denote. Allow reading pages to add it.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Allow reading pages" })).toBeVisible();
+  await expect(add).toHaveCount(0);
+
+  // From the keyboard: a read page moves below the unread ones and keeps the focus.
+  await mark("Mock video about sourdough").focus();
+  await panel.keyboard.press("Space");
+  await expect(rows).toHaveText(["mock-paper.pdf", "Mock focaccia article", "Mock video about sourdough"]);
+  await expect(mark("Mock video about sourdough")).toBeChecked();
+  await expect(mark("Mock video about sourdough")).toBeFocused();
+
+  await panel.reload();
+  await expect(rows).toHaveText(["mock-paper.pdf", "Mock focaccia article", "Mock video about sourdough"]);
+  await expect(panel.getByRole("heading", { name: "Queue · 2 to read" })).toBeVisible();
+
+  // Opening a page marks it read.
+  const [opened] = await Promise.all([context.waitForEvent("page"), rows.filter({ hasText: "Mock focaccia article" }).click()]);
+  await expect(opened).toHaveURL(articleUrl);
+  await expect(mark("Mock focaccia article")).toBeChecked();
+  await expect(thisTab("Page · 127.0.0.1")).toBeVisible();
+
+  // Summarizing a queued page opens it and shows the summary form, which follows the active tab.
+  const [summarized] = await Promise.all([
+    context.waitForEvent("page"),
+    panel.getByRole("button", { name: "Summarize mock-paper.pdf" }).click(),
+  ]);
+  await expect(summarized).toHaveURL(pdfUrl);
+  await expect(panel.getByRole("tab", { name: "Summarize" })).toHaveAttribute("aria-selected", "true");
+  await expect(thisTab("PDF · 127.0.0.1")).toBeVisible();
+
+  await panel.getByRole("tab", { name: "Read later" }).click();
+  await expect(panel.getByRole("heading", { name: "Queue · 0 to read" })).toBeVisible();
+  await mark("Mock focaccia article").uncheck();
+  await expect(rows).toHaveText(["Mock focaccia article", "Mock video about sourdough", "mock-paper.pdf"]);
+
+  // The page already open is summarized where it is.
+  await opened.bringToFront();
+  await expect(add).toHaveCount(0);
+  const tabs = context.pages().length;
+  await panel.getByRole("button", { name: "Summarize Mock focaccia article" }).click();
+  await expect(panel.getByRole("heading", { name: "Mock focaccia article" })).toBeVisible();
+  expect(context.pages()).toHaveLength(tabs);
+  await panel.getByRole("tab", { name: "Read later" }).click();
+  await mark("Mock focaccia article").uncheck();
+
+  const folder = join(vault, "denote-web", "read-later");
+  await save.click();
+  await expect(panel.getByText("Queue saved to")).toBeVisible();
+  const [name = "", ...others] = await readdir(folder);
+  expect(name).toMatch(/^read-later-\d{4}-\d{2}-\d{2}\.md$/);
+  expect(others).toEqual([]);
+  await expect(panel.getByRole("link", { name: "Open in Denote" })).toHaveAttribute(
+    "href",
+    `denote:///${join(folder, name).slice(1).split("/").map(encodeURIComponent).join("/")}`,
+  );
+  const note = await readFile(join(folder, name), "utf8");
+  expect(note).toContain("kind: read-later\nunread: 1\nread: 2\n");
+  expect(note).toContain(`## To read\n\n- [ ] [Mock focaccia article](<${articleUrl}>) · Page · 127.0.0.1 · added `);
+  expect(note).toContain(`- [x] [mock-paper.pdf](<${pdfUrl}>) · PDF · 127.0.0.1 · added `);
+  expect(note).toContain(`- [x] [Mock video about sourdough](<${VIDEO_URL}>) · Video · youtube.com · added `);
+
+  // The row that takes a removed row's place gets the focus, so the keyboard is not sent back to the top.
+  await panel.getByRole("button", { name: "Remove Mock focaccia article from read later" }).click();
+  await expect(rows).toHaveText(["Mock video about sourdough", "mock-paper.pdf"]);
+  await expect(rows.first()).toBeFocused();
+  await expect(add).toBeVisible();
+  await clear.click();
+  await expect(panel.getByText("Nothing to read later")).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Queue · 0 to read" })).toBeFocused();
+  expect(await panel.evaluate(() => chrome.storage.local.get("readLater"))).toEqual({ readLater: [] });
+  expect(await readFile(join(folder, name), "utf8")).toBe(note);
+});
+
+test("fits its four tabs in a narrow side panel", async () => {
+  const panel = await openPanel();
+  const bar = panel.getByRole("tablist");
+  await expect(bar.getByRole("tab")).toHaveText(["Summarize", "Read later", "Library", "Settings"]);
+  // The narrowest width of each layout of the tab bar.
+  for (const width of [411, 351, 320]) {
+    await panel.setViewportSize({ width, height: 760 });
+    expect(await bar.evaluate((element) => element.scrollWidth - element.clientWidth), `at ${width}px`).toBe(0);
+  }
+});

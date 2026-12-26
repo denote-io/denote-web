@@ -21,6 +21,7 @@ export interface VideoMetadata {
 
 export type DocumentKind = "page" | "pdf";
 export type SourceKind = "video" | DocumentKind;
+export const KIND_LABELS: Record<SourceKind, string> = { video: "Video", page: "Page", pdf: "PDF" };
 
 /** A web page or PDF the extension read in the browser. */
 export interface DocumentMetadata {
@@ -175,4 +176,17 @@ export interface LibraryEntry {
 
 export interface LibraryNote extends LibraryEntry {
   markdown: string;
+}
+
+/** Most pages the read-later queue holds. */
+export const READ_LATER_LIMIT = 500;
+
+/** A page kept to read later. It lives in the extension and reaches the companion only to be written as a note. */
+export interface ReadLaterItem {
+  url: string;
+  title: string;
+  kind: SourceKind;
+  /** Epoch milliseconds. */
+  addedAt: number;
+  read: boolean;
 }

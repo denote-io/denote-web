@@ -4,6 +4,7 @@ import type {
   JobSnapshot,
   LibraryEntry,
   LibraryNote,
+  ReadLaterItem,
   SourceKind,
   SummarizeRequest,
 } from "../../shared/types.ts";
@@ -27,6 +28,8 @@ export interface CompanionClient {
   cancelJob(id: string): Promise<void>;
   library(query: { q?: string; videoId?: string; url?: string; kind?: SourceKind }): Promise<{ libraryPath: string; entries: LibraryEntry[] }>;
   note(path: string): Promise<LibraryNote & { absolutePath: string }>;
+  /** Writes the read-later queue as a checklist note and returns the file's absolute path. */
+  saveQueue(items: ReadLaterItem[]): Promise<{ notePath: string }>;
 }
 
 export function createCompanionClient(port: number, token: string, fetcher: typeof fetch = fetch): CompanionClient {
@@ -74,5 +77,6 @@ export function createCompanionClient(port: number, token: string, fetcher: type
     },
     library: (params) => call(`/library${query(params)}`),
     note: (path) => call(`/library/note${query({ path })}`),
+    saveQueue: (items) => call("/library/read-later", { method: "POST", body: { items } }),
   };
 }

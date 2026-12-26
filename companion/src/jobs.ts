@@ -60,7 +60,7 @@ const whisperWork = (seconds: number): Work => ({ rate: WHISPER_RATE, sizes: [se
 const LANGUAGE_CODE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 type Raw = Record<string, unknown>;
-const record = (value: unknown): Raw => (value && typeof value === "object" ? (value as Raw) : {});
+export const record = (value: unknown): Raw => (value && typeof value === "object" ? (value as Raw) : {});
 
 function languageCode(raw: Raw, field: string): string | null {
   const value = raw[field];
@@ -69,12 +69,12 @@ function languageCode(raw: Raw, field: string): string | null {
   return code;
 }
 
-function shortText(raw: Raw, field: string, max: number): string {
+export function shortText(raw: Raw, field: string, max: number): string {
   const value = raw[field];
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 
-function httpUrl(value: unknown, field: string): string {
+export function httpUrl(value: unknown, field: string): string {
   if (typeof value !== "string" || value.length > 4096) throw new RequestError(`${field} must be a URL.`);
   let url: URL;
   try {

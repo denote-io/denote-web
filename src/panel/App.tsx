@@ -1,4 +1,4 @@
-import { BookOpen, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { Bookmark, BookOpen, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CompanionStatus } from "../../shared/types.ts";
 import { CompanionError, createCompanionClient } from "../lib/companion.ts";
@@ -12,10 +12,11 @@ import {
 } from "../lib/settings.ts";
 import { useActiveSource } from "./useActiveSource.ts";
 import { Library } from "./views/Library.tsx";
+import { ReadLater } from "./views/ReadLater.tsx";
 import { Settings } from "./views/Settings.tsx";
 import { Summarize } from "./views/Summarize.tsx";
 
-type View = "summarize" | "library" | "settings";
+type View = "summarize" | "read-later" | "library" | "settings";
 
 export interface Connection {
   state: "checking" | "ok" | "error";
@@ -25,13 +26,14 @@ export interface Connection {
 
 const VIEWS: { id: View; label: string; icon: typeof Sparkles }[] = [
   { id: "summarize", label: "Summarize", icon: Sparkles },
+  { id: "read-later", label: "Read later", icon: Bookmark },
   { id: "library", label: "Library", icon: BookOpen },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
 function initialView(): View {
   const hash = window.location.hash.slice(1);
-  return hash === "settings" || hash === "library" ? hash : "summarize";
+  return VIEWS.find(({ id }) => id === hash)?.id ?? "summarize";
 }
 
 export function App() {
@@ -148,6 +150,7 @@ export function App() {
             onOpenSettings={() => setView("settings")}
           />
         )}
+        {view === "read-later" && <ReadLater source={source} client={client} onSummarize={() => setView("summarize")} />}
         {view === "library" && (
           <Library client={client} connection={connection} openPath={openNotePath} onOpenPath={setOpenNotePath} />
         )}

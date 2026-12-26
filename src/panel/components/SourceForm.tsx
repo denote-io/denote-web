@@ -1,5 +1,6 @@
 import type { LibraryEntry } from "../../../shared/types.ts";
 import type { CompanionClient } from "../../lib/companion.ts";
+import { READ_ORIGINS } from "../../lib/document.ts";
 import type { ExtensionSettings } from "../../lib/settings.ts";
 import type { Connection } from "../App.tsx";
 
@@ -9,6 +10,23 @@ export interface SummarizeProps {
   client: CompanionClient;
   connection: Connection;
   onOpenNote: (path: string) => void;
+}
+
+/** Chrome hides the address of other sites' tabs until the user allows reading pages. It asks once. */
+export function AllowReadingButton() {
+  return (
+    <button
+      type="button"
+      className="btn btn-primary"
+      onClick={() =>
+        void chrome.permissions.request({ origins: READ_ORIGINS }).catch((error: Error) =>
+          console.error("[denote-web] Permission request failed:", error),
+        )
+      }
+    >
+      Allow reading pages
+    </button>
+  );
 }
 
 export function ExistingNotes({ entries, onOpen }: { entries: LibraryEntry[]; onOpen: (path: string) => void }) {
